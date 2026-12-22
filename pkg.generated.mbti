@@ -1,0 +1,190 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "lycvvt/kll_sketch"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const DEFAULT_K : Int32 = 200
+
+pub const DEFAULT_M : Int32 = 8
+
+pub const MAX_K : Int32 = 65535
+
+pub const MIN_K : Int32 = 8
+
+pub fn get_k_from_epsilon(Double, Bool) -> Int32
+
+pub fn get_normalized_rank_error(Int32, Bool) -> Double
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror KllError {
+  InvalidK(Int32)
+  InvalidM(Int32)
+  EmptySketch(String)
+  InvalidRank(Double)
+  InvalidSplitPoints(String)
+  InvalidArgument(String)
+  SelfMerge
+  CountOverflow(String)
+  CorruptImage(String)
+  UnsupportedFormat(String)
+}
+pub impl Show for KllError
+
+// Types and methods
+pub struct KllDoublesSketch {
+  k : Int32
+  m : Int32
+  mut n : Int64
+  mut min_k : Int32
+  mut is_level_zero_sorted : Bool
+  mut min_item : Double
+  mut max_item : Double
+  mut levels : Array[Int32]
+  mut items : Array[Double]
+  mut rng_state : UInt64
+  mut sv_valid : Bool
+  mut sv_quantiles : Array[Double]
+  mut sv_cum_weights : Array[Int64]
+}
+pub fn KllDoublesSketch::from_bytes(Bytes) -> Self raise KllError
+pub fn KllDoublesSketch::get_cdf(Self, Array[Double], criteria? : SearchCriteria) -> Array[Double] raise KllError
+pub fn KllDoublesSketch::get_k(Self) -> Int32
+pub fn KllDoublesSketch::get_m(Self) -> Int32
+pub fn KllDoublesSketch::get_max_item(Self) -> Double raise KllError
+pub fn KllDoublesSketch::get_min_item(Self) -> Double raise KllError
+pub fn KllDoublesSketch::get_min_k(Self) -> Int32
+pub fn KllDoublesSketch::get_n(Self) -> Int64
+pub fn KllDoublesSketch::get_normalized_rank_error(Self, Bool) -> Double
+pub fn KllDoublesSketch::get_num_levels(Self) -> Int32
+pub fn KllDoublesSketch::get_num_retained(Self) -> Int32
+pub fn KllDoublesSketch::get_pmf(Self, Array[Double], criteria? : SearchCriteria) -> Array[Double] raise KllError
+pub fn KllDoublesSketch::get_quantile(Self, Double, criteria? : SearchCriteria) -> Double raise KllError
+pub fn KllDoublesSketch::get_quantile_lower_bound(Self, Double) -> Double raise KllError
+pub fn KllDoublesSketch::get_quantile_upper_bound(Self, Double) -> Double raise KllError
+pub fn KllDoublesSketch::get_quantiles(Self, Array[Double], criteria? : SearchCriteria) -> Array[Double] raise KllError
+pub fn KllDoublesSketch::get_rank(Self, Double, criteria? : SearchCriteria) -> Double raise KllError
+pub fn KllDoublesSketch::get_rank_lower_bound(Self, Double) -> Double
+pub fn KllDoublesSketch::get_rank_upper_bound(Self, Double) -> Double
+pub fn KllDoublesSketch::get_ranks(Self, Array[Double], criteria? : SearchCriteria) -> Array[Double] raise KllError
+pub fn KllDoublesSketch::get_serialized_size_bytes(Self) -> Int32
+pub fn KllDoublesSketch::is_empty(Self) -> Bool
+pub fn KllDoublesSketch::is_estimation_mode(Self) -> Bool
+pub fn KllDoublesSketch::is_level_zero_sorted(Self) -> Bool
+pub fn KllDoublesSketch::merge(Self, Self) -> Unit raise KllError
+pub fn KllDoublesSketch::new(k? : Int32) -> Self raise KllError
+pub fn KllDoublesSketch::reset(Self) -> Unit
+pub fn KllDoublesSketch::summary(Self, with_levels? : Bool) -> String
+pub fn KllDoublesSketch::to_bytes(Self) -> Bytes
+pub fn KllDoublesSketch::update(Self, Double) -> Unit
+pub fn KllDoublesSketch::update_weighted(Self, Double, Int64) -> Unit raise KllError
+pub impl Show for KllDoublesSketch
+
+pub struct KllFloatsSketch {
+  k : Int32
+  m : Int32
+  mut n : Int64
+  mut min_k : Int32
+  mut is_level_zero_sorted : Bool
+  mut min_item : Float
+  mut max_item : Float
+  mut levels : Array[Int32]
+  mut items : Array[Float]
+  mut rng_state : UInt64
+  mut sv_valid : Bool
+  mut sv_quantiles : Array[Float]
+  mut sv_cum_weights : Array[Int64]
+}
+pub fn KllFloatsSketch::from_bytes(Bytes) -> Self raise KllError
+pub fn KllFloatsSketch::get_cdf(Self, Array[Float], criteria? : SearchCriteria) -> Array[Double] raise KllError
+pub fn KllFloatsSketch::get_k(Self) -> Int32
+pub fn KllFloatsSketch::get_m(Self) -> Int32
+pub fn KllFloatsSketch::get_max_item(Self) -> Float raise KllError
+pub fn KllFloatsSketch::get_min_item(Self) -> Float raise KllError
+pub fn KllFloatsSketch::get_min_k(Self) -> Int32
+pub fn KllFloatsSketch::get_n(Self) -> Int64
+pub fn KllFloatsSketch::get_normalized_rank_error(Self, Bool) -> Double
+pub fn KllFloatsSketch::get_num_levels(Self) -> Int32
+pub fn KllFloatsSketch::get_num_retained(Self) -> Int32
+pub fn KllFloatsSketch::get_pmf(Self, Array[Float], criteria? : SearchCriteria) -> Array[Double] raise KllError
+pub fn KllFloatsSketch::get_quantile(Self, Double, criteria? : SearchCriteria) -> Float raise KllError
+pub fn KllFloatsSketch::get_quantile_lower_bound(Self, Double) -> Float raise KllError
+pub fn KllFloatsSketch::get_quantile_upper_bound(Self, Double) -> Float raise KllError
+pub fn KllFloatsSketch::get_quantiles(Self, Array[Double], criteria? : SearchCriteria) -> Array[Float] raise KllError
+pub fn KllFloatsSketch::get_rank(Self, Float, criteria? : SearchCriteria) -> Double raise KllError
+pub fn KllFloatsSketch::get_rank_lower_bound(Self, Double) -> Double
+pub fn KllFloatsSketch::get_rank_upper_bound(Self, Double) -> Double
+pub fn KllFloatsSketch::get_ranks(Self, Array[Float], criteria? : SearchCriteria) -> Array[Double] raise KllError
+pub fn KllFloatsSketch::get_serialized_size_bytes(Self) -> Int32
+pub fn KllFloatsSketch::is_empty(Self) -> Bool
+pub fn KllFloatsSketch::is_estimation_mode(Self) -> Bool
+pub fn KllFloatsSketch::is_level_zero_sorted(Self) -> Bool
+pub fn KllFloatsSketch::merge(Self, Self) -> Unit raise KllError
+pub fn KllFloatsSketch::new(k? : Int32) -> Self raise KllError
+pub fn KllFloatsSketch::reset(Self) -> Unit
+pub fn KllFloatsSketch::summary(Self, with_levels? : Bool) -> String
+pub fn KllFloatsSketch::to_bytes(Self) -> Bytes
+pub fn KllFloatsSketch::update(Self, Float) -> Unit
+pub fn KllFloatsSketch::update_weighted(Self, Float, Int64) -> Unit raise KllError
+pub impl Show for KllFloatsSketch
+
+pub struct KllLongsSketch {
+  k : Int32
+  m : Int32
+  mut n : Int64
+  mut min_k : Int32
+  mut is_level_zero_sorted : Bool
+  mut min_item : Int64
+  mut max_item : Int64
+  mut levels : Array[Int32]
+  mut items : Array[Int64]
+  mut rng_state : UInt64
+  mut sv_valid : Bool
+  mut sv_quantiles : Array[Int64]
+  mut sv_cum_weights : Array[Int64]
+}
+pub fn KllLongsSketch::from_bytes(Bytes) -> Self raise KllError
+pub fn KllLongsSketch::get_cdf(Self, Array[Int64], criteria? : SearchCriteria) -> Array[Double] raise KllError
+pub fn KllLongsSketch::get_k(Self) -> Int32
+pub fn KllLongsSketch::get_m(Self) -> Int32
+pub fn KllLongsSketch::get_max_item(Self) -> Int64 raise KllError
+pub fn KllLongsSketch::get_min_item(Self) -> Int64 raise KllError
+pub fn KllLongsSketch::get_min_k(Self) -> Int32
+pub fn KllLongsSketch::get_n(Self) -> Int64
+pub fn KllLongsSketch::get_normalized_rank_error(Self, Bool) -> Double
+pub fn KllLongsSketch::get_num_levels(Self) -> Int32
+pub fn KllLongsSketch::get_num_retained(Self) -> Int32
+pub fn KllLongsSketch::get_pmf(Self, Array[Int64], criteria? : SearchCriteria) -> Array[Double] raise KllError
+pub fn KllLongsSketch::get_quantile(Self, Double, criteria? : SearchCriteria) -> Int64 raise KllError
+pub fn KllLongsSketch::get_quantile_lower_bound(Self, Double) -> Int64 raise KllError
+pub fn KllLongsSketch::get_quantile_upper_bound(Self, Double) -> Int64 raise KllError
+pub fn KllLongsSketch::get_quantiles(Self, Array[Double], criteria? : SearchCriteria) -> Array[Int64] raise KllError
+pub fn KllLongsSketch::get_rank(Self, Int64, criteria? : SearchCriteria) -> Double raise KllError
+pub fn KllLongsSketch::get_rank_lower_bound(Self, Double) -> Double
+pub fn KllLongsSketch::get_rank_upper_bound(Self, Double) -> Double
+pub fn KllLongsSketch::get_ranks(Self, Array[Int64], criteria? : SearchCriteria) -> Array[Double] raise KllError
+pub fn KllLongsSketch::get_serialized_size_bytes(Self) -> Int32
+pub fn KllLongsSketch::is_empty(Self) -> Bool
+pub fn KllLongsSketch::is_estimation_mode(Self) -> Bool
+pub fn KllLongsSketch::is_level_zero_sorted(Self) -> Bool
+pub fn KllLongsSketch::merge(Self, Self) -> Unit raise KllError
+pub fn KllLongsSketch::new(k? : Int32) -> Self raise KllError
+pub fn KllLongsSketch::reset(Self) -> Unit
+pub fn KllLongsSketch::summary(Self, with_levels? : Bool) -> String
+pub fn KllLongsSketch::to_bytes(Self) -> Bytes
+pub fn KllLongsSketch::update(Self, Int64) -> Unit
+pub fn KllLongsSketch::update_weighted(Self, Int64, Int64) -> Unit raise KllError
+pub impl Show for KllLongsSketch
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SearchCriteria {
+  Inclusive
+  Exclusive
+}
+
+// Type aliases
+
+// Traits
