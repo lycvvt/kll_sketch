@@ -1,0 +1,12 @@
+# MoonBit build artifacts
+/_build/
+/.mooncakes/
+target/
+
+# Local development notes & scratch files
+/notes/
+/docs/internal/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
