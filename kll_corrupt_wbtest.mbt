@@ -1,0 +1,499 @@
+///|
+fn[T] wb_capture_err(f : () -> T raise KllError) -> KllError? {
+  try {
+    let _ = f()
+    None
+  } catch {
+    e => Some(e)
+  }
+}
+
+///|
+fn bytes_to_mut_array(b : Bytes) -> FixedArray[Byte] {
+  FixedArray::makei(b.length(), fn(i) { b[i] })
+}
+
+///|
+fn mut_patch_i32_le(buf : FixedArray[Byte], offset : Int32, v : Int32) -> Unit {
+  buf[offset] = (v & 0xFF).to_byte()
+  buf[offset + 1] = ((v >> 8) & 0xFF).to_byte()
+  buf[offset + 2] = ((v >> 16) & 0xFF).to_byte()
+  buf[offset + 3] = ((v >> 24) & 0xFF).to_byte()
+}
+
+///|
+fn mut_patch_i64_le(buf : FixedArray[Byte], offset : Int32, v : Int64) -> Unit {
+  let u = v.reinterpret_as_uint64()
+  for i = 0; i < 8; i = i + 1 {
+    buf[offset + i] = ((u >> (i * 8)) & 0xFFUL).to_byte()
+  }
+}
+
+///|
+fn mut_patch_u16_le(buf : FixedArray[Byte], offset : Int32, v : Int32) -> Unit {
+  buf[offset] = (v & 0xFF).to_byte()
+  buf[offset + 1] = ((v >> 8) & 0xFF).to_byte()
+}
+
+///|
+fn assert_all_types_reject_corrupt(bytes : Bytes) -> Unit raise {
+  assert_true(
+    wb_capture_err(() => KllDoublesSketch::from_bytes(bytes))
+    is Some(KllError::CorruptImage(_)),
+  )
+  assert_true(
+    wb_capture_err(() => KllFloatsSketch::from_bytes(bytes))
+    is Some(KllError::CorruptImage(_)),
+  )
+  assert_true(
+    wb_capture_err(() => KllLongsSketch::from_bytes(bytes))
+    is Some(KllError::CorruptImage(_)),
+  )
+}
+
+///|
+test "rejects too short, truncated, and trailing-byte images" {
+  assert_all_types_reject_corrupt(Bytes::from_array([]))
+  assert_all_types_reject_corrupt(Bytes::from_array([b'\x02']))
+  assert_all_types_reject_corrupt(
+    Bytes::from_array([
+      b'\x02', b'\x01', b'\x0F', b'\x01', b'\xC8', b'\x00', b'\x08',
+    ]),
+  )
+
+  let empty_d = KllDoublesSketch::new().to_bytes()
+  let empty_plus1 = FixedArray::make(9, b'\x00')
+  for i = 0; i < 8; i = i + 1 {
+    empty_plus1[i] = empty_d[i]
+  }
+  assert_all_types_reject_corrupt(Bytes::from_array(empty_plus1))
+
+  let single_d = KllDoublesSketch::new()
+  single_d.update(1.0)
+  let sb = single_d.to_bytes()
+  let sb_short = FixedArray::makei(sb.length() - 1, fn(i) { sb[i] })
+  let sb_long = FixedArray::make(sb.length() + 1, b'\x00')
+  for i = 0; i < sb.length(); i = i + 1 {
+    sb_long[i] = sb[i]
+  }
+  assert_true(
+    wb_capture_err(() => {
+      KllDoublesSketch::from_bytes(Bytes::from_array(sb_short))
+    })
+    is Some(KllError::CorruptImage(_)),
+  )
+  assert_true(
+    wb_capture_err(() => {
+      KllDoublesSketch::from_bytes(Bytes::from_array(sb_long))
+    })
+    is Some(KllError::CorruptImage(_)),
+  )
+
+  let dsk = KllDoublesSketch::new(k=200)
+  let fsk = KllFloatsSketch::new(k=200)
+  let lsk = KllLongsSketch::new(k=200)
+  for i = 0; i < 1000; i = i + 1 {
+    dsk.update(i.to_double())
+    fsk.update(Float::from_int(i))
+    lsk.update(i.to_int64())
+  }
+  let db = dsk.to_bytes()
+  let fb = fsk.to_bytes()
+  let lb = lsk.to_bytes()
+
+  assert_true(
+    wb_capture_err(() => {
+      KllDoublesSketch::from_bytes(
+        Bytes::from_array(FixedArray::makei(db.length() - 1, fn(i) { db[i] })),
+      )
+    })
+    is Some(KllError::CorruptImage(_)),
+  )
+  assert_true(
+    wb_capture_err(() => {
+      KllFloatsSketch::from_bytes(
+        Bytes::from_array(FixedArray::makei(fb.length() - 1, fn(i) { fb[i] })),
+      )
+    })
+    is Some(KllError::CorruptImage(_)),
+  )
+  assert_true(
+    wb_capture_err(() => {
+      KllLongsSketch::from_bytes(
+        Bytes::from_array(FixedArray::makei(lb.length() - 1, fn(i) { lb[i] })),
+      )
+    })
+    is Some(KllError::CorruptImage(_)),
+  )
+
+  let db_extra = FixedArray::make(db.length() + 1, b'\x00')
+  for i = 0; i < db.length(); i = i + 1 {
+    db_extra[i] = db[i]
+  }
+  assert_true(
+    wb_capture_err(() => {
+      KllDoublesSketch::from_bytes(Bytes::from_array(db_extra))
+    })
+    is Some(KllError::CorruptImage(_)),
+  )
+}
+
+///|
+test "rejects invalid preamble fields, flags conflicts, and unsupported serVer=3" {
+  let empty = KllDoublesSketch::new().to_bytes()
+
+  for fam in [0, 14, 16, 255] {
+    let buf = bytes_to_mut_array(empty)
+    buf[2] = fam.to_byte()
+    assert_all_types_reject_corrupt(Bytes::from_array(buf))
+  }
+
+  let bad_combos = [
+    (2, 0),
+    (2, 3),
+    (2, 4),
+    (5, 2),
+    (5, 4),
+    (1, 1),
+    (3, 1),
+    (6, 1),
+  ]
+  for combo in bad_combos {
+    let (pre_ints, ser_ver) = combo
+    let buf = bytes_to_mut_array(empty)
+    buf[0] = pre_ints.to_byte()
+    buf[1] = ser_ver.to_byte()
+    assert_all_types_reject_corrupt(Bytes::from_array(buf))
+  }
+
+  let upd_buf = FixedArray::make(20, b'\x00')
+  upd_buf[0] = b'\x05'
+  upd_buf[1] = b'\x03'
+  upd_buf[2] = b'\x0F'
+  upd_buf[4] = b'\xC8'
+  upd_buf[6] = b'\x08'
+  let upd_bytes = Bytes::from_array(upd_buf)
+  assert_true(
+    wb_capture_err(() => KllDoublesSketch::from_bytes(upd_bytes))
+    is Some(KllError::UnsupportedFormat(_)),
+  )
+  assert_true(
+    wb_capture_err(() => KllFloatsSketch::from_bytes(upd_bytes))
+    is Some(KllError::UnsupportedFormat(_)),
+  )
+  assert_true(
+    wb_capture_err(() => KllLongsSketch::from_bytes(upd_bytes))
+    is Some(KllError::UnsupportedFormat(_)),
+  )
+
+  let no_empty_flag = bytes_to_mut_array(empty)
+  no_empty_flag[3] = b'\x00'
+  assert_all_types_reject_corrupt(Bytes::from_array(no_empty_flag))
+
+  let empty_with_single = bytes_to_mut_array(empty)
+  empty_with_single[3] = b'\x05'
+  assert_all_types_reject_corrupt(Bytes::from_array(empty_with_single))
+
+  let single = KllDoublesSketch::new()
+  single.update(1.0)
+  let single_with_empty = bytes_to_mut_array(single.to_bytes())
+  single_with_empty[3] = b'\x01'
+  assert_true(
+    wb_capture_err(() => {
+      KllDoublesSketch::from_bytes(Bytes::from_array(single_with_empty))
+    })
+    is Some(KllError::CorruptImage(_)),
+  )
+
+  let full = KllDoublesSketch::new()
+  full.update(1.0)
+  full.update(2.0)
+  let full_with_empty = bytes_to_mut_array(full.to_bytes())
+  full_with_empty[3] = b'\x01'
+  assert_true(
+    wb_capture_err(() => {
+      KllDoublesSketch::from_bytes(Bytes::from_array(full_with_empty))
+    })
+    is Some(KllError::CorruptImage(_)),
+  )
+
+  for bad_k in [0, 1, 7] {
+    let buf = bytes_to_mut_array(empty)
+    mut_patch_u16_le(buf, 4, bad_k)
+    assert_true(
+      wb_capture_err(() => KllDoublesSketch::from_bytes(Bytes::from_array(buf)))
+      is Some(KllError::InvalidK(_)),
+    )
+  }
+  for bad_m in [0, 2, 4, 6, 7, 9, 16] {
+    let buf = bytes_to_mut_array(empty)
+    buf[6] = bad_m.to_byte()
+    assert_true(
+      wb_capture_err(() => KllDoublesSketch::from_bytes(Bytes::from_array(buf)))
+      is Some(KllError::InvalidM(_)),
+    )
+  }
+}
+
+///|
+test "corrupt levels tests mirroring upstream KllCorruptLevelsTest" {
+  let dsk = KllDoublesSketch::new(k=200)
+  let fsk = KllFloatsSketch::new(k=200)
+  let lsk = KllLongsSketch::new(k=200)
+  for i = 0; i < 1000; i = i + 1 {
+    dsk.update(i.to_double())
+    fsk.update(Float::from_int(i))
+    lsk.update(i.to_int64())
+  }
+  assert_eq(dsk.get_num_levels(), 3)
+
+  let db = dsk.to_bytes()
+  let fb = fsk.to_bytes()
+  let lb = lsk.to_bytes()
+
+  for bad_nl in [0, 62, 64, 255] {
+    let d_buf = bytes_to_mut_array(db)
+    d_buf[18] = bad_nl.to_byte()
+    assert_true(
+      wb_capture_err(() => {
+        KllDoublesSketch::from_bytes(Bytes::from_array(d_buf))
+      })
+      is Some(KllError::CorruptImage(_)),
+    )
+    let f_buf = bytes_to_mut_array(fb)
+    f_buf[18] = bad_nl.to_byte()
+    assert_true(
+      wb_capture_err(() => KllFloatsSketch::from_bytes(Bytes::from_array(f_buf)))
+      is Some(KllError::CorruptImage(_)),
+    )
+    let l_buf = bytes_to_mut_array(lb)
+    l_buf[18] = bad_nl.to_byte()
+    assert_true(
+      wb_capture_err(() => KllLongsSketch::from_bytes(Bytes::from_array(l_buf)))
+      is Some(KllError::CorruptImage(_)),
+    )
+  }
+
+  let d_neg = bytes_to_mut_array(db)
+  mut_patch_i32_le(d_neg, 20, -1)
+  assert_true(
+    wb_capture_err(() => KllDoublesSketch::from_bytes(Bytes::from_array(d_neg)))
+    is Some(KllError::CorruptImage(_)),
+  )
+
+  let lvl0 = db[20].to_int() |
+    (db[21].to_int() << 8) |
+    (db[22].to_int() << 16) |
+    (db[23].to_int() << 24)
+  let d_dec = bytes_to_mut_array(db)
+  mut_patch_i32_le(d_dec, 24, lvl0 - 1)
+  assert_true(
+    wb_capture_err(() => KllDoublesSketch::from_bytes(Bytes::from_array(d_dec)))
+    is Some(KllError::CorruptImage(_)),
+  )
+
+  let lvl_trunc = Bytes::from_array(FixedArray::makei(28, fn(i) { db[i] }))
+  assert_true(
+    wb_capture_err(() => KllDoublesSketch::from_bytes(lvl_trunc))
+    is Some(KllError::CorruptImage(_)),
+  )
+
+  let d_over = bytes_to_mut_array(db)
+  mut_patch_i32_le(d_over, 28, 999999)
+  assert_true(
+    wb_capture_err(() => KllDoublesSketch::from_bytes(Bytes::from_array(d_over)))
+    is Some(KllError::CorruptImage(_)),
+  )
+}
+
+///|
+test "corrupt N tests mirroring upstream KllCorruptNTest" {
+  let k = 20
+  let dsk = KllDoublesSketch::new(k~)
+  let fsk = KllFloatsSketch::new(k~)
+  let lsk = KllLongsSketch::new(k~)
+  for i = 0; i < 1000; i = i + 1 {
+    dsk.update(i.to_double())
+    fsk.update(Float::from_int(i))
+    lsk.update(i.to_int64())
+  }
+  let db = dsk.to_bytes()
+  let fb = fsk.to_bytes()
+  let lb = lsk.to_bytes()
+  let retained = dsk.get_num_retained().to_int64()
+
+  let bad_ns = [
+    retained - 1L,
+    -1L,
+    @int64.MIN_VALUE,
+    999L,
+    1001L,
+    2000L,
+    @int64.MAX_VALUE,
+  ]
+  for bad_n in bad_ns {
+    let d_buf = bytes_to_mut_array(db)
+    mut_patch_i64_le(d_buf, 8, bad_n)
+    assert_true(
+      wb_capture_err(() => {
+        KllDoublesSketch::from_bytes(Bytes::from_array(d_buf))
+      })
+      is Some(KllError::CorruptImage(_)),
+    )
+
+    let f_buf = bytes_to_mut_array(fb)
+    mut_patch_i64_le(f_buf, 8, bad_n)
+    assert_true(
+      wb_capture_err(() => KllFloatsSketch::from_bytes(Bytes::from_array(f_buf)))
+      is Some(KllError::CorruptImage(_)),
+    )
+
+    let l_buf = bytes_to_mut_array(lb)
+    mut_patch_i64_le(l_buf, 8, bad_n)
+    assert_true(
+      wb_capture_err(() => KllLongsSketch::from_bytes(Bytes::from_array(l_buf)))
+      is Some(KllError::CorruptImage(_)),
+    )
+  }
+
+  let small_sk = KllDoublesSketch::new(k~)
+  for i = 0; i < 10; i = i + 1 {
+    small_sk.update(i.to_double())
+  }
+  let base_bytes = small_sk.to_bytes()
+  let zero_items = FixedArray::makei(40, fn(i) { base_bytes[i] })
+  mut_patch_i32_le(zero_items, 20, k)
+  assert_true(
+    wb_capture_err(() => {
+      KllDoublesSketch::from_bytes(Bytes::from_array(zero_items))
+    })
+    is Some(KllError::CorruptImage(_)),
+  )
+  mut_patch_i64_le(zero_items, 8, 0L)
+  assert_true(
+    wb_capture_err(() => {
+      KllDoublesSketch::from_bytes(Bytes::from_array(zero_items))
+    })
+    is Some(KllError::CorruptImage(_)),
+  )
+}
+
+///|
+test "weights_match_n does not wrap in 64 bits" {
+  fn levels_with_top(top : Int32) -> Array[Int32] {
+    let arr = Array::make(62, 0)
+    for i = 1; i <= 60; i = i + 1 {
+      arr[i] = i
+    }
+    arr[61] = 60 + top
+    arr
+  }
+
+  let max_n = @int64.MAX_VALUE
+  assert_eq(weights_match_n(levels_with_top(7), 61, max_n), true)
+  assert_eq(weights_match_n(levels_with_top(7), 61, max_n - 1L), false)
+  assert_eq(weights_match_n(levels_with_top(8), 61, max_n), false)
+  assert_eq(weights_match_n(levels_with_top(23), 61, max_n), false)
+  assert_eq(weights_match_n([5, 5], 1, 0L), true)
+  assert_eq(weights_match_n([0, 3, 3, 4], 3, 7L), true)
+}
+
+///|
+test "rejects invalid query arguments: out-of-range rank, NaN, and unsorted split points" {
+  let dsk = KllDoublesSketch::new()
+  let fsk = KllFloatsSketch::new()
+  let lsk = KllLongsSketch::new()
+  for i = 1; i <= 10; i = i + 1 {
+    dsk.update(i.to_double())
+    fsk.update(Float::from_int(i))
+    lsk.update(i.to_int64())
+  }
+
+  let bad_ranks = [-0.001, -1.0, 1.001, 2.0, @double.not_a_number]
+  for r in bad_ranks {
+    assert_true(
+      wb_capture_err(() => dsk.get_quantile(r))
+      is Some(KllError::InvalidRank(_)),
+    )
+    assert_true(
+      wb_capture_err(() => dsk.get_quantiles([0.5, r]))
+      is Some(KllError::InvalidRank(_)),
+    )
+    assert_true(
+      wb_capture_err(() => fsk.get_quantile(r))
+      is Some(KllError::InvalidRank(_)),
+    )
+    assert_true(
+      wb_capture_err(() => lsk.get_quantile(r))
+      is Some(KllError::InvalidRank(_)),
+    )
+  }
+
+  assert_true(
+    wb_capture_err(() => dsk.get_rank(@double.not_a_number))
+    is Some(KllError::InvalidArgument(_)),
+  )
+  assert_true(
+    wb_capture_err(() => dsk.get_ranks([1.0, @double.not_a_number]))
+    is Some(KllError::InvalidArgument(_)),
+  )
+  let fnan = Float::from_double(@double.not_a_number)
+  assert_true(
+    wb_capture_err(() => fsk.get_rank(fnan))
+    is Some(KllError::InvalidArgument(_)),
+  )
+  assert_true(
+    wb_capture_err(() => fsk.get_ranks([(1.0 : Float), fnan]))
+    is Some(KllError::InvalidArgument(_)),
+  )
+
+  assert_true(
+    wb_capture_err(() => dsk.get_cdf([2.0, 2.0]))
+    is Some(KllError::InvalidSplitPoints(_)),
+  )
+  assert_true(
+    wb_capture_err(() => dsk.get_pmf([3.0, 1.0]))
+    is Some(KllError::InvalidSplitPoints(_)),
+  )
+  assert_true(
+    wb_capture_err(() => dsk.get_cdf([@double.not_a_number]))
+    is Some(KllError::InvalidSplitPoints(_)),
+  )
+  assert_true(
+    wb_capture_err(() => dsk.get_pmf([1.0, @double.not_a_number]))
+    is Some(KllError::InvalidSplitPoints(_)),
+  )
+  assert_true(
+    wb_capture_err(() => fsk.get_cdf([(2.0 : Float), (2.0 : Float)]))
+    is Some(KllError::InvalidSplitPoints(_)),
+  )
+  assert_true(
+    wb_capture_err(() => fsk.get_pmf([fnan]))
+    is Some(KllError::InvalidSplitPoints(_)),
+  )
+  assert_true(
+    wb_capture_err(() => lsk.get_cdf([5L, 5L]))
+    is Some(KllError::InvalidSplitPoints(_)),
+  )
+  assert_true(
+    wb_capture_err(() => lsk.get_pmf([5L, 3L]))
+    is Some(KllError::InvalidSplitPoints(_)),
+  )
+
+  assert_true(
+    wb_capture_err(() => dsk.update_weighted(1.0, 0L))
+    is Some(KllError::InvalidArgument(_)),
+  )
+  assert_true(
+    wb_capture_err(() => fsk.update_weighted((1.0 : Float), -1L))
+    is Some(KllError::InvalidArgument(_)),
+  )
+  assert_true(
+    wb_capture_err(() => lsk.update_weighted(1L, 0L))
+    is Some(KllError::InvalidArgument(_)),
+  )
+  assert_true(
+    wb_capture_err(() => lsk.update_weighted(1L, @int64.MAX_VALUE))
+    is Some(KllError::CountOverflow(_)),
+  )
+}

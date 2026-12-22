@@ -1,0 +1,443 @@
+///|
+fn[T] capture_err(
+  f : () -> T raise @kll_sketch.KllError,
+) -> @kll_sketch.KllError? {
+  try {
+    let _ = f()
+    None
+  } catch {
+    e => Some(e)
+  }
+}
+
+///|
+test "parameter validation for all sketch types" {
+  let bad_ks = [-10, 0, 1, 7, 65536, 100000]
+  for k in bad_ks {
+    assert_true(
+      capture_err(() => @kll_sketch.KllDoublesSketch::new(k~))
+      is Some(@kll_sketch.KllError::InvalidK(_)),
+    )
+    assert_true(
+      capture_err(() => @kll_sketch.KllFloatsSketch::new(k~))
+      is Some(@kll_sketch.KllError::InvalidK(_)),
+    )
+    assert_true(
+      capture_err(() => @kll_sketch.KllLongsSketch::new(k~))
+      is Some(@kll_sketch.KllError::InvalidK(_)),
+    )
+  }
+
+  let d_min = @kll_sketch.KllDoublesSketch::new(k=8)
+  assert_eq(d_min.get_k(), 8)
+  assert_eq(d_min.get_m(), 8)
+  let d_max = @kll_sketch.KllDoublesSketch::new(k=65535)
+  assert_eq(d_max.get_k(), 65535)
+  let f_default = @kll_sketch.KllFloatsSketch::new()
+  assert_eq(f_default.get_k(), 200)
+  let l_default = @kll_sketch.KllLongsSketch::new()
+  assert_eq(l_default.get_k(), 200)
+}
+
+///|
+test "empty sketch behavior for doubles, floats, and longs" {
+  let dsk = @kll_sketch.KllDoublesSketch::new()
+  dsk.update(@double.not_a_number)
+  assert_eq(dsk.is_empty(), true)
+  assert_eq(dsk.is_estimation_mode(), false)
+  assert_eq(dsk.get_n(), 0L)
+  assert_eq(dsk.get_num_retained(), 0)
+  assert_eq(dsk.get_serialized_size_bytes(), 8)
+  assert_true(capture_err(() => dsk.get_min_item()) is Some(_))
+  assert_true(capture_err(() => dsk.get_max_item()) is Some(_))
+  assert_true(capture_err(() => dsk.get_quantile(0.5)) is Some(_))
+  assert_true(capture_err(() => dsk.get_quantiles([0.5])) is Some(_))
+  assert_true(capture_err(() => dsk.get_rank(0.0)) is Some(_))
+  assert_true(capture_err(() => dsk.get_ranks([0.0])) is Some(_))
+  assert_true(capture_err(() => dsk.get_pmf([0.0])) is Some(_))
+  assert_true(capture_err(() => dsk.get_cdf([0.0])) is Some(_))
+
+  let d_bytes = dsk.to_bytes()
+  assert_eq(d_bytes.length(), 8)
+  let d_rt = @kll_sketch.KllDoublesSketch::from_bytes(d_bytes)
+  assert_eq(d_rt.is_empty(), true)
+  assert_eq(d_rt.get_k(), 200)
+
+  let fsk = @kll_sketch.KllFloatsSketch::new()
+  fsk.update(Float::from_double(@double.not_a_number))
+  assert_eq(fsk.is_empty(), true)
+  assert_eq(fsk.get_serialized_size_bytes(), 8)
+  assert_true(capture_err(() => fsk.get_min_item()) is Some(_))
+  assert_true(capture_err(() => fsk.get_quantile(0.5)) is Some(_))
+  let f_rt = @kll_sketch.KllFloatsSketch::from_bytes(fsk.to_bytes())
+  assert_eq(f_rt.is_empty(), true)
+
+  let lsk = @kll_sketch.KllLongsSketch::new()
+  assert_eq(lsk.is_empty(), true)
+  assert_eq(lsk.get_serialized_size_bytes(), 8)
+  assert_true(capture_err(() => lsk.get_min_item()) is Some(_))
+  assert_true(capture_err(() => lsk.get_quantile(0.5)) is Some(_))
+  let l_rt = @kll_sketch.KllLongsSketch::from_bytes(lsk.to_bytes())
+  assert_eq(l_rt.is_empty(), true)
+}
+
+///|
+test "single item semantics and serde for all three types" {
+  let dsk = @kll_sketch.KllDoublesSketch::new()
+  dsk.update(42.5)
+  assert_eq(dsk.is_empty(), false)
+  assert_eq(dsk.is_estimation_mode(), false)
+  assert_eq(dsk.get_n(), 1L)
+  assert_eq(dsk.get_num_retained(), 1)
+  assert_eq(dsk.get_min_item(), 42.5)
+  assert_eq(dsk.get_max_item(), 42.5)
+  assert_eq(dsk.get_rank(40.0, criteria=Exclusive), 0.0)
+  assert_eq(dsk.get_rank(42.5, criteria=Exclusive), 0.0)
+  assert_eq(dsk.get_rank(50.0, criteria=Exclusive), 1.0)
+  assert_eq(dsk.get_rank(40.0, criteria=Inclusive), 0.0)
+  assert_eq(dsk.get_rank(42.5, criteria=Inclusive), 1.0)
+  assert_eq(dsk.get_rank(50.0, criteria=Inclusive), 1.0)
+  assert_eq(dsk.get_quantile(0.0, criteria=Inclusive), 42.5)
+  assert_eq(dsk.get_quantile(0.5, criteria=Inclusive), 42.5)
+  assert_eq(dsk.get_quantile(1.0, criteria=Inclusive), 42.5)
+  assert_eq(dsk.get_quantile(0.0, criteria=Exclusive), 42.5)
+  assert_eq(dsk.get_quantile(0.5, criteria=Exclusive), 42.5)
+  assert_eq(dsk.get_quantile(1.0, criteria=Exclusive), 42.5)
+
+  let d_bytes = dsk.to_bytes()
+  assert_eq(d_bytes.length(), 16)
+  let d_rt = @kll_sketch.KllDoublesSketch::from_bytes(d_bytes)
+  assert_eq(d_rt.get_n(), 1L)
+  assert_eq(d_rt.get_min_item(), 42.5)
+  assert_eq(d_rt.get_max_item(), 42.5)
+
+  let fsk = @kll_sketch.KllFloatsSketch::new()
+  fsk.update((3.5 : Float))
+  let f_bytes = fsk.to_bytes()
+  assert_eq(f_bytes.length(), 12)
+  let f_rt = @kll_sketch.KllFloatsSketch::from_bytes(f_bytes)
+  assert_eq(f_rt.get_n(), 1L)
+  assert_eq(f_rt.get_min_item(), (3.5 : Float))
+  assert_eq(f_rt.get_rank((3.5 : Float), criteria=Inclusive), 1.0)
+  assert_eq(f_rt.get_rank((3.5 : Float), criteria=Exclusive), 0.0)
+
+  let lsk = @kll_sketch.KllLongsSketch::new()
+  lsk.update(-999999999999L)
+  let l_bytes = lsk.to_bytes()
+  assert_eq(l_bytes.length(), 16)
+  let l_rt = @kll_sketch.KllLongsSketch::from_bytes(l_bytes)
+  assert_eq(l_rt.get_n(), 1L)
+  assert_eq(l_rt.get_min_item(), -999999999999L)
+  assert_eq(l_rt.get_max_item(), -999999999999L)
+}
+
+///|
+test "exact mode inclusive and exclusive criteria match DataSketches" {
+  let sk = @kll_sketch.KllDoublesSketch::new(k=20)
+  for i = 1; i <= 10; i = i + 1 {
+    sk.update(i.to_double())
+  }
+  assert_eq(sk.get_n(), 10L)
+  assert_eq(sk.get_num_retained(), 10)
+  assert_eq(sk.is_estimation_mode(), false)
+
+  for i = 1; i <= 10; i = i + 1 {
+    let v = i.to_double()
+    assert_eq(sk.get_rank(v, criteria=Exclusive), (i - 1).to_double() / 10.0)
+    assert_eq(sk.get_rank(v, criteria=Inclusive), i.to_double() / 10.0)
+  }
+
+  let ranks = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+  let q_inc = sk.get_quantiles(ranks, criteria=Inclusive)
+  let q_exc = sk.get_quantiles(ranks, criteria=Exclusive)
+  for i = 0; i <= 10; i = i + 1 {
+    let r = i.to_double() / 10.0
+    assert_eq(sk.get_quantile(r, criteria=Inclusive), q_inc[i])
+    assert_eq(sk.get_quantile(r, criteria=Exclusive), q_exc[i])
+    let expected_inc = if i == 0 { 1.0 } else { i.to_double() }
+    let expected_exc = if i == 10 { 10.0 } else { (i + 1).to_double() }
+    assert_eq(q_inc[i], expected_inc)
+    assert_eq(q_exc[i], expected_exc)
+  }
+
+  assert_eq(sk.get_cdf([]), [1.0])
+  assert_eq(sk.get_pmf([]), [1.0])
+}
+
+///|
+test "floating point edge cases: NaN, -0.0/+0.0, and infinities" {
+  let dsk = @kll_sketch.KllDoublesSketch::new(k=20)
+  let neg_zero = -0.0
+  let pos_zero = 0.0
+  let neg_inf = -1.0 / 0.0
+  let pos_inf = 1.0 / 0.0
+
+  dsk.update(@double.not_a_number)
+  dsk.update(pos_zero)
+  dsk.update(neg_zero)
+  dsk.update(@double.not_a_number)
+  assert_eq(dsk.get_n(), 2L)
+  assert_eq(dsk.get_min_item().reinterpret_as_uint64(), 0x8000000000000000UL)
+  assert_eq(dsk.get_max_item().reinterpret_as_uint64(), 0UL)
+
+  dsk.update(neg_inf)
+  dsk.update(pos_inf)
+  assert_eq(dsk.get_n(), 4L)
+  assert_eq(dsk.get_min_item(), neg_inf)
+  assert_eq(dsk.get_max_item(), pos_inf)
+  assert_eq(dsk.get_rank(neg_inf, criteria=Inclusive), 0.25)
+  assert_eq(dsk.get_rank(0.0, criteria=Inclusive), 0.75)
+  assert_eq(dsk.get_rank(pos_inf, criteria=Inclusive), 1.0)
+
+  let rt = @kll_sketch.KllDoublesSketch::from_bytes(dsk.to_bytes())
+  assert_eq(rt.get_min_item(), neg_inf)
+  assert_eq(rt.get_max_item(), pos_inf)
+  assert_eq(rt.get_n(), 4L)
+
+  let fsk = @kll_sketch.KllFloatsSketch::new(k=20)
+  let f_neg_zero = Float::reinterpret_from_uint(0x80000000U)
+  let f_pos_zero : Float = 0.0
+  let f_neg_inf = Float::from_double(neg_inf)
+  let f_pos_inf = Float::from_double(pos_inf)
+  fsk.update(f_pos_zero)
+  fsk.update(f_neg_zero)
+  assert_eq(fsk.get_min_item().reinterpret_as_uint(), 0x80000000U)
+  assert_eq(fsk.get_max_item().reinterpret_as_uint(), 0U)
+  fsk.update(f_neg_inf)
+  fsk.update(f_pos_inf)
+  let f_rt = @kll_sketch.KllFloatsSketch::from_bytes(fsk.to_bytes())
+  assert_eq(f_rt.get_min_item(), f_neg_inf)
+  assert_eq(f_rt.get_max_item(), f_pos_inf)
+}
+
+///|
+test "Int64 extreme values and ordering" {
+  let sk = @kll_sketch.KllLongsSketch::new(k=20)
+  sk.update(@int64.MAX_VALUE)
+  sk.update(@int64.MIN_VALUE)
+  sk.update(0L)
+  sk.update(-1L)
+  sk.update(1L)
+  assert_eq(sk.get_n(), 5L)
+  assert_eq(sk.get_min_item(), @int64.MIN_VALUE)
+  assert_eq(sk.get_max_item(), @int64.MAX_VALUE)
+  assert_eq(sk.get_quantile(0.0), @int64.MIN_VALUE)
+  assert_eq(sk.get_quantile(0.5), 0L)
+  assert_eq(sk.get_quantile(1.0), @int64.MAX_VALUE)
+
+  let rt = @kll_sketch.KllLongsSketch::from_bytes(sk.to_bytes())
+  assert_eq(rt.get_min_item(), @int64.MIN_VALUE)
+  assert_eq(rt.get_max_item(), @int64.MAX_VALUE)
+  assert_eq(rt.get_quantile(0.5), 0L)
+}
+
+///|
+test "estimation mode accuracy and CDF/PMF consistency for doubles, floats, longs" {
+  let n = 50000
+  let dsk = @kll_sketch.KllDoublesSketch::new(k=200)
+  let fsk = @kll_sketch.KllFloatsSketch::new(k=200)
+  let lsk = @kll_sketch.KllLongsSketch::new(k=200)
+  for i = 0; i < n; i = i + 1 {
+    dsk.update(i.to_double())
+    fsk.update(Float::from_int(i))
+    lsk.update(i.to_int64())
+  }
+
+  assert_eq(dsk.is_estimation_mode(), true)
+  assert_eq(fsk.is_estimation_mode(), true)
+  assert_eq(lsk.is_estimation_mode(), true)
+  assert_eq(dsk.get_n(), n.to_int64())
+  assert_eq(dsk.get_min_item(), 0.0)
+  assert_eq(dsk.get_max_item(), (n - 1).to_double())
+  assert_eq(fsk.get_min_item(), (0.0 : Float))
+  assert_eq(fsk.get_max_item(), Float::from_int(n - 1))
+  assert_eq(lsk.get_min_item(), 0L)
+  assert_eq(lsk.get_max_item(), (n - 1).to_int64())
+
+  let eps = dsk.get_normalized_rank_error(false)
+  let pmf_eps = dsk.get_normalized_rank_error(true)
+  assert_true(eps > 0.01 && eps < 0.02)
+  assert_true(pmf_eps > eps)
+
+  for step = 0; step <= 100; step = step + 1 {
+    let idx = step * (n / 100)
+    let v = if idx >= n { n - 1 } else { idx }
+    let true_rank = (v + 1).to_double() / n.to_double()
+    let dr = dsk.get_rank(v.to_double())
+    let fr = fsk.get_rank(Float::from_int(v))
+    let lr = lsk.get_rank(v.to_int64())
+    assert_true((dr - true_rank).abs() <= eps)
+    assert_true((fr - true_rank).abs() <= eps)
+    assert_true((lr - true_rank).abs() <= eps)
+  }
+
+  let mut prev_q = -1.0
+  for step = 0; step <= 100; step = step + 1 {
+    let r = step.to_double() / 100.0
+    let q = dsk.get_quantile(r)
+    assert_true(q >= prev_q)
+    prev_q = q
+    let lo = dsk.get_quantile_lower_bound(r)
+    let hi = dsk.get_quantile_upper_bound(r)
+    assert_true(lo <= q && q <= hi)
+  }
+
+  let splits = [10000.0, 20000.0, 30000.0, 40000.0]
+  let cdf = dsk.get_cdf(splits)
+  let pmf = dsk.get_pmf(splits)
+  assert_eq(cdf.length(), 5)
+  assert_eq(pmf.length(), 5)
+  assert_eq(cdf[4], 1.0)
+  let mut sum_pmf = 0.0
+  for i = 0; i < 5; i = i + 1 {
+    sum_pmf = sum_pmf + pmf[i]
+    assert_true((sum_pmf - cdf[i]).abs() < 1.0e-12)
+    assert_true((pmf[i] - 0.2).abs() <= pmf_eps)
+  }
+  assert_true((sum_pmf - 1.0).abs() < 1.0e-12)
+
+  let d_rt = @kll_sketch.KllDoublesSketch::from_bytes(dsk.to_bytes())
+  assert_eq(d_rt.get_n(), dsk.get_n())
+  assert_eq(d_rt.get_num_retained(), dsk.get_num_retained())
+  assert_eq(d_rt.get_quantile(0.5), dsk.get_quantile(0.5))
+  assert_eq(d_rt.get_rank(25000.0), dsk.get_rank(25000.0))
+
+  let f_rt = @kll_sketch.KllFloatsSketch::from_bytes(fsk.to_bytes())
+  assert_eq(f_rt.get_n(), fsk.get_n())
+  assert_eq(f_rt.get_quantile(0.5), fsk.get_quantile(0.5))
+
+  let l_rt = @kll_sketch.KllLongsSketch::from_bytes(lsk.to_bytes())
+  assert_eq(l_rt.get_n(), lsk.get_n())
+  assert_eq(l_rt.get_quantile(0.5), lsk.get_quantile(0.5))
+}
+
+///|
+test "all-equal, ascending, and descending streams" {
+  let eq_sk = @kll_sketch.KllDoublesSketch::new(k=50)
+  for i = 0; i < 5000; i = i + 1 {
+    eq_sk.update(7.0)
+  }
+  assert_eq(eq_sk.get_n(), 5000L)
+  assert_eq(eq_sk.get_min_item(), 7.0)
+  assert_eq(eq_sk.get_max_item(), 7.0)
+  assert_eq(eq_sk.get_quantile(0.5), 7.0)
+  assert_eq(eq_sk.get_rank(7.0, criteria=Inclusive), 1.0)
+  assert_eq(eq_sk.get_rank(7.0, criteria=Exclusive), 0.0)
+
+  let desc_sk = @kll_sketch.KllLongsSketch::new(k=100)
+  for i = 9999; i >= 0; i = i - 1 {
+    desc_sk.update(i.to_int64())
+  }
+  assert_eq(desc_sk.get_n(), 10000L)
+  assert_eq(desc_sk.get_min_item(), 0L)
+  assert_eq(desc_sk.get_max_item(), 9999L)
+  let eps = desc_sk.get_normalized_rank_error(false)
+  let r_mid = desc_sk.get_rank(5000L)
+  assert_true((r_mid - 0.5).abs() <= eps)
+}
+
+///|
+test "merge scenarios: equal k, different k, empty, single, immutability, self-merge" {
+  let s1 = @kll_sketch.KllDoublesSketch::new(k=100)
+  s1.update(1.0)
+  assert_true(
+    capture_err(() => s1.merge(s1)) is Some(@kll_sketch.KllError::SelfMerge),
+  )
+
+  let fs1 = @kll_sketch.KllFloatsSketch::new(k=100)
+  assert_true(
+    capture_err(() => fs1.merge(fs1)) is Some(@kll_sketch.KllError::SelfMerge),
+  )
+
+  let ls1 = @kll_sketch.KllLongsSketch::new(k=100)
+  assert_true(
+    capture_err(() => ls1.merge(ls1)) is Some(@kll_sketch.KllError::SelfMerge),
+  )
+
+  let e1 = @kll_sketch.KllDoublesSketch::new(k=100)
+  let e2 = @kll_sketch.KllDoublesSketch::new(k=200)
+  e1.merge(e2)
+  assert_eq(e1.is_empty(), true)
+
+  let single = @kll_sketch.KllDoublesSketch::new(k=200)
+  single.update(99.0)
+  let single_before = single.to_bytes()
+  e1.merge(single)
+  assert_eq(e1.get_n(), 1L)
+  assert_eq(e1.get_min_item(), 99.0)
+  assert_eq(single.to_bytes(), single_before)
+
+  e1.merge(e2)
+  assert_eq(e1.get_n(), 1L)
+
+  let big_k = @kll_sketch.KllDoublesSketch::new(k=400)
+  let small_k = @kll_sketch.KllDoublesSketch::new(k=100)
+  for i = 0; i < 5000; i = i + 1 {
+    big_k.update(i.to_double())
+    small_k.update((5000 + i).to_double())
+  }
+  let small_k_snapshot = small_k.to_bytes()
+  big_k.merge(small_k)
+  assert_eq(small_k.to_bytes(), small_k_snapshot)
+  assert_eq(big_k.get_n(), 10000L)
+  assert_eq(big_k.get_k(), 400)
+  assert_eq(big_k.get_min_k(), 100)
+  assert_eq(big_k.get_min_item(), 0.0)
+  assert_eq(big_k.get_max_item(), 9999.0)
+  let eps = big_k.get_normalized_rank_error(false)
+  assert_true((big_k.get_rank(5000.0) - 0.5).abs() <= eps)
+
+  let tiny = @kll_sketch.KllLongsSketch::new(k=100)
+  tiny.update(-10L)
+  let large = @kll_sketch.KllLongsSketch::new(k=200)
+  for i = 0; i < 4000; i = i + 1 {
+    large.update(i.to_int64())
+  }
+  let large_snapshot = large.to_bytes()
+  tiny.merge(large)
+  assert_eq(large.to_bytes(), large_snapshot)
+  assert_eq(tiny.get_n(), 4001L)
+  assert_eq(tiny.get_min_item(), -10L)
+  assert_eq(tiny.get_max_item(), 3999L)
+  assert_eq(tiny.get_min_k(), 100)
+
+  let fa = @kll_sketch.KllFloatsSketch::new(k=150)
+  let fb = @kll_sketch.KllFloatsSketch::new(k=150)
+  for i = 0; i < 3000; i = i + 1 {
+    fa.update(Float::from_int(i))
+    fb.update(Float::from_int(3000 + i))
+  }
+  fa.merge(fb)
+  assert_eq(fa.get_n(), 6000L)
+  assert_eq(fa.get_min_item(), (0.0 : Float))
+  assert_eq(fa.get_max_item(), (5999.0 : Float))
+}
+
+///|
+test "weighted updates, reset, helper functions, and summary" {
+  let sk = @kll_sketch.KllDoublesSketch::new(k=200)
+  sk.update_weighted(10.0, 1000L)
+  sk.update_weighted(20.0, 1000L)
+  assert_eq(sk.get_n(), 2000L)
+  assert_eq(sk.get_min_item(), 10.0)
+  assert_eq(sk.get_max_item(), 20.0)
+  assert_eq(sk.get_rank(10.0, criteria=Inclusive), 0.5)
+  assert_eq(sk.get_rank(10.0, criteria=Exclusive), 0.0)
+
+  let s = sk.summary(with_levels=true)
+  assert_true(s.contains("KllDoublesSketch Summary"))
+  assert_true(s.contains("KLL Levels Array"))
+
+  sk.reset()
+  assert_eq(sk.is_empty(), true)
+  assert_eq(sk.get_n(), 0L)
+  assert_eq(sk.get_k(), 200)
+  assert_eq(sk.get_min_k(), 200)
+
+  let eps = @kll_sketch.get_normalized_rank_error(200, false)
+  let k_est = @kll_sketch.get_k_from_epsilon(eps, false)
+  assert_eq(k_est, 200)
+  let pmf_eps = @kll_sketch.get_normalized_rank_error(200, true)
+  let k_pmf_est = @kll_sketch.get_k_from_epsilon(pmf_eps, true)
+  assert_eq(k_pmf_est, 200)
+}
