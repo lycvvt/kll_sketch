@@ -637,3 +637,81 @@ test "seeded constructors reproducibility and equally_spaced_ranks" {
   assert_eq(f0.get_n(), 500L)
   assert_eq(l0.get_n(), 500L)
 }
+
+///|
+test "stress: minimum k=8 deep compaction across all three sketch types" {
+  let n = 20000
+  let dsk = @kll_sketch.KllDoublesSketch::new(k=8)
+  let fsk = @kll_sketch.KllFloatsSketch::new(k=8)
+  let lsk = @kll_sketch.KllLongsSketch::new(k=8)
+  for i = 0; i < n; i = i + 1 {
+    dsk.update(i.to_double())
+    fsk.update(Float::from_int(i))
+    lsk.update(i.to_int64())
+  }
+
+  assert_true(dsk.get_num_levels() >= 10)
+  assert_eq(dsk.get_n(), n.to_int64())
+  assert_eq(dsk.get_min_item(), 0.0)
+  assert_eq(dsk.get_max_item(), (n - 1).to_double())
+  assert_true(
+    dsk.get_serialized_size_bytes() <=
+    @kll_sketch.KllDoublesSketch::max_serialized_size_bytes(8, n.to_int64()),
+  )
+
+  let mut d_sum = 0L
+  for p in dsk.iter_weighted() {
+    d_sum = d_sum + p.1
+  }
+  assert_eq(d_sum, n.to_int64())
+
+  let d_rt = @kll_sketch.KllDoublesSketch::from_bytes(dsk.to_bytes())
+  assert_eq(d_rt.get_n(), dsk.get_n())
+  assert_eq(d_rt.get_num_levels(), dsk.get_num_levels())
+  assert_eq(d_rt.get_quantile(0.5), dsk.get_quantile(0.5))
+
+  let f_rt = @kll_sketch.KllFloatsSketch::from_bytes(fsk.to_bytes())
+  assert_eq(f_rt.get_n(), n.to_int64())
+  assert_eq(f_rt.get_min_item(), (0.0 : Float))
+  assert_eq(f_rt.get_max_item(), Float::from_int(n - 1))
+
+  let l_rt = @kll_sketch.KllLongsSketch::from_bytes(lsk.to_bytes())
+  assert_eq(l_rt.get_n(), n.to_int64())
+  assert_eq(l_rt.get_min_item(), 0L)
+  assert_eq(l_rt.get_max_item(), (n - 1).to_int64())
+}
+
+///|
+test "stress: 8-shard chained merge with heterogeneous k values" {
+  let ks = [200, 128, 64, 32, 16, 8, 100, 400]
+  let acc = @kll_sketch.KllDoublesSketch::new(k=200)
+  let mut total_n = 0L
+  let mut idx = 0
+  for k in ks {
+    let shard = @kll_sketch.KllDoublesSketch::new(k~)
+    let count = 1500
+    for j = 0; j < count; j = j + 1 {
+      shard.update((idx * count + j).to_double())
+    }
+    let before = shard.to_bytes()
+    acc.merge(shard)
+    assert_eq(shard.to_bytes(), before)
+    total_n = total_n + count.to_int64()
+    idx = idx + 1
+  }
+  assert_eq(acc.get_n(), total_n)
+  assert_eq(acc.get_k(), 200)
+  assert_eq(acc.get_min_k(), 8)
+  assert_eq(acc.get_min_item(), 0.0)
+  assert_eq(acc.get_max_item(), (total_n - 1L).to_double())
+  let mut w_sum = 0L
+  for p in acc.iter_weighted() {
+    w_sum = w_sum + p.1
+  }
+  assert_eq(w_sum, total_n)
+
+  let rt = @kll_sketch.KllDoublesSketch::from_bytes(acc.to_bytes())
+  assert_eq(rt.get_n(), total_n)
+  assert_eq(rt.get_min_k(), 8)
+  assert_eq(rt.get_quantile(0.5), acc.get_quantile(0.5))
+}
