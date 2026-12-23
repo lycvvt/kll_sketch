@@ -715,3 +715,45 @@ test "stress: 8-shard chained merge with heterogeneous k values" {
   assert_eq(rt.get_min_k(), 8)
   assert_eq(rt.get_quantile(0.5), acc.get_quantile(0.5))
 }
+
+///|
+test "get_partition_boundaries for doubles, floats, and longs" {
+  let empty = @kll_sketch.KllDoublesSketch::new()
+  assert_true(
+    capture_err(() => empty.get_partition_boundaries(4))
+    is Some(@kll_sketch.KllError::EmptySketch(_)),
+  )
+
+  let dsk = @kll_sketch.KllDoublesSketch::new(k=200)
+  let fsk = @kll_sketch.KllFloatsSketch::new(k=200)
+  let lsk = @kll_sketch.KllLongsSketch::new(k=200)
+  for i = 1; i <= 4000; i = i + 1 {
+    dsk.update(i.to_double())
+    fsk.update(Float::from_int(i))
+    lsk.update(i.to_int64())
+  }
+  assert_true(
+    capture_err(() => dsk.get_partition_boundaries(0))
+    is Some(@kll_sketch.KllError::InvalidArgument(_)),
+  )
+
+  let dpb = dsk.get_partition_boundaries(4)
+  assert_eq(dpb.num_partitions, 4)
+  assert_eq(dpb.boundaries.length(), 5)
+  assert_eq(dpb.boundaries[0], 1.0)
+  assert_eq(dpb.boundaries[4], 4000.0)
+  assert_eq(dpb.nat_ranks, [0L, 1000L, 2000L, 3000L, 4000L])
+  assert_eq(dpb.num_delta_items, [1000L, 1000L, 1000L, 1000L])
+  for i = 1; i < dpb.boundaries.length(); i = i + 1 {
+    assert_true(dpb.boundaries[i - 1] <= dpb.boundaries[i])
+  }
+
+  let fpb = fsk.get_partition_boundaries(4, criteria=Exclusive)
+  assert_eq(fpb.boundaries[0], (1.0 : Float))
+  assert_eq(fpb.boundaries[4], (4000.0 : Float))
+
+  let lpb = lsk.get_partition_boundaries(4)
+  assert_eq(lpb.boundaries[0], 1L)
+  assert_eq(lpb.boundaries[4], 4000L)
+  assert_eq(lpb.num_delta_items, [1000L, 1000L, 1000L, 1000L])
+}

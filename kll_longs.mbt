@@ -921,6 +921,35 @@ pub fn KllLongsSketch::get_pmf(
 }
 
 ///|
+/// Computes `num_partitions` approximately equal-weight range-partition boundaries.
+pub fn KllLongsSketch::get_partition_boundaries(
+  self : KllLongsSketch,
+  num_partitions : Int32,
+  criteria~ : SearchCriteria = Inclusive,
+) -> PartitionBoundaries[Int64] raise KllError {
+  if self.is_empty() {
+    raise KllError::EmptySketch("Sketch is empty")
+  }
+  let (norm_ranks, nat_ranks, num_delta_items) = build_partition_ranks(
+    num_partitions,
+    self.n,
+  )
+  let boundaries = self.get_quantiles(norm_ranks, criteria~)
+  boundaries[0] = self.min_item
+  boundaries[num_partitions] = self.max_item
+  {
+    boundaries,
+    nat_ranks,
+    norm_ranks,
+    num_delta_items,
+    min_item: self.min_item,
+    max_item: self.max_item,
+    num_partitions,
+    criteria,
+  }
+}
+
+///|
 /// Returns all retained `(item, weight)` pairs across all sketch levels (empty array if sketch is empty).
 pub fn KllLongsSketch::iter_weighted(
   self : KllLongsSketch,

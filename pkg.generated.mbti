@@ -64,6 +64,7 @@ pub fn KllDoublesSketch::get_n(Self) -> Int64
 pub fn KllDoublesSketch::get_normalized_rank_error(Self, Bool) -> Double
 pub fn KllDoublesSketch::get_num_levels(Self) -> Int32
 pub fn KllDoublesSketch::get_num_retained(Self) -> Int32
+pub fn KllDoublesSketch::get_partition_boundaries(Self, Int32, criteria? : SearchCriteria) -> PartitionBoundaries[Double] raise KllError
 pub fn KllDoublesSketch::get_pmf(Self, Array[Double], criteria? : SearchCriteria) -> Array[Double] raise KllError
 pub fn KllDoublesSketch::get_quantile(Self, Double, criteria? : SearchCriteria) -> Double raise KllError
 pub fn KllDoublesSketch::get_quantile_lower_bound(Self, Double) -> Double raise KllError
@@ -119,6 +120,7 @@ pub fn KllFloatsSketch::get_n(Self) -> Int64
 pub fn KllFloatsSketch::get_normalized_rank_error(Self, Bool) -> Double
 pub fn KllFloatsSketch::get_num_levels(Self) -> Int32
 pub fn KllFloatsSketch::get_num_retained(Self) -> Int32
+pub fn KllFloatsSketch::get_partition_boundaries(Self, Int32, criteria? : SearchCriteria) -> PartitionBoundaries[Float] raise KllError
 pub fn KllFloatsSketch::get_pmf(Self, Array[Float], criteria? : SearchCriteria) -> Array[Double] raise KllError
 pub fn KllFloatsSketch::get_quantile(Self, Double, criteria? : SearchCriteria) -> Float raise KllError
 pub fn KllFloatsSketch::get_quantile_lower_bound(Self, Double) -> Float raise KllError
@@ -174,6 +176,7 @@ pub fn KllLongsSketch::get_n(Self) -> Int64
 pub fn KllLongsSketch::get_normalized_rank_error(Self, Bool) -> Double
 pub fn KllLongsSketch::get_num_levels(Self) -> Int32
 pub fn KllLongsSketch::get_num_retained(Self) -> Int32
+pub fn KllLongsSketch::get_partition_boundaries(Self, Int32, criteria? : SearchCriteria) -> PartitionBoundaries[Int64] raise KllError
 pub fn KllLongsSketch::get_pmf(Self, Array[Int64], criteria? : SearchCriteria) -> Array[Double] raise KllError
 pub fn KllLongsSketch::get_quantile(Self, Double, criteria? : SearchCriteria) -> Int64 raise KllError
 pub fn KllLongsSketch::get_quantile_lower_bound(Self, Double) -> Int64 raise KllError
@@ -201,6 +204,18 @@ pub fn KllLongsSketch::update_all(Self, Array[Int64]) -> Unit raise KllError
 pub fn KllLongsSketch::update_slice(Self, Array[Int64], Int32, Int32) -> Unit raise KllError
 pub fn KllLongsSketch::update_weighted(Self, Int64, Int64) -> Unit raise KllError
 pub impl Show for KllLongsSketch
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PartitionBoundaries[T] {
+  boundaries : Array[T]
+  nat_ranks : Array[Int64]
+  norm_ranks : Array[Double]
+  num_delta_items : Array[Int64]
+  min_item : T
+  max_item : T
+  num_partitions : Int32
+  criteria : SearchCriteria
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SearchCriteria {
