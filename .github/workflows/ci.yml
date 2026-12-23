@@ -42,3 +42,4 @@ jobs:
         run: |
           moon run examples/basic
           moon run examples/serde_merge
+          moon run examples/latency_monitor

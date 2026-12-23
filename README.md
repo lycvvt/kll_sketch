@@ -16,9 +16,10 @@ A pure MoonBit (`>= 1.0.0-rc1`) implementation of the **Apache DataSketches KLL 
   - Lazy hierarchical level compaction with unbiased odd/even halving and exact `min`/`max`/`n` invariants.
   - Floating-point `NaN` values are ignored on update; `-0.0`/`+0.0`, `±Infinity`, and `Int64` extremes (`MIN_VALUE`/`MAX_VALUE`) are handled accurately.
   - Safe merging across equal or different `k` values (maintaining dynamic `min_k`), keeping source sketches immutable and rejecting self-merge.
-  - Single-item (`update`) and weighted (`update_weighted`) updates.
+  - Single-item (`update`), batch vector (`update_all`, `update_slice`), and weighted (`update_weighted`) updates.
+  - Deep copy (`copy`), deterministic seeded constructors (`new_with_seed`), weighted item iteration (`iter_weighted`), sorted-view inspection (`get_sorted_view`), and pre-sizing bounds (`max_serialized_size_bytes`).
 - **DataSketches-aligned quantile & distribution queries**:
-  - `get_quantile` / `get_quantiles`
+  - `get_quantile` / `get_quantiles` (with `equally_spaced_ranks` helper)
   - `get_rank` / `get_ranks`
   - `get_pmf` / `get_cdf`
   - Full support for both `SearchCriteria::Inclusive` and `SearchCriteria::Exclusive`.
@@ -74,6 +75,7 @@ moon test --target all --release
 # Run included examples
 moon run examples/basic
 moon run examples/serde_merge
+moon run examples/latency_monitor
 ```
 
 ## Repository Layout
@@ -96,7 +98,8 @@ moon run examples/serde_merge
 ├── testdata/                 # Upstream historical C++ v1 .sk binary fixtures
 ├── examples/
 │   ├── basic/                # Quantiles, ranks, CDF/PMF, and summary example
-│   └── serde_merge/          # Compact SerDe round-trip & different-k merge example
+│   ├── serde_merge/          # Compact SerDe round-trip & different-k merge example
+│   └── latency_monitor/      # Multi-node HTTP latency aggregation & SLA bucket example
 ├── .github/workflows/ci.yml  # Cross-OS, multi-target CI workflow
 ├── LICENSE                   # Apache-2.0 license
 └── NOTICE                    # Attribution to Apache DataSketches

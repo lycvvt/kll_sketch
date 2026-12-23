@@ -1,0 +1,5 @@
+import {
+  "lycvvt/kll_sketch" @kll,
+}
+
+pkgtype(kind: "executable")
