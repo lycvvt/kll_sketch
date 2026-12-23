@@ -252,6 +252,88 @@ pub fn equally_spaced_ranks(
 }
 
 ///|
+/// Returns `num_points` evenly spaced `Double` values between `value1` and `value2` inclusive (`num_points >= 2`).
+pub fn evenly_spaced_doubles(
+  value1 : Double,
+  value2 : Double,
+  num_points : Int32,
+) -> Array[Double] raise KllError {
+  if num_points < 2 {
+    raise KllError::InvalidArgument(
+      "num_points must be >= 2, got \{num_points}",
+    )
+  }
+  if value1.is_nan() || value2.is_nan() {
+    raise KllError::InvalidArgument("Endpoint values must not be NaN")
+  }
+  let out = Array::make(num_points, 0.0)
+  out[0] = value1
+  out[num_points - 1] = value2
+  if num_points == 2 {
+    return out
+  }
+  let delta = (value2 - value1) / (num_points - 1).to_double()
+  for i = 1; i < num_points - 1; i = i + 1 {
+    out[i] = i.to_double() * delta + value1
+  }
+  out
+}
+
+///|
+/// Returns `num_points` evenly spaced `Float` values between `value1` and `value2` inclusive (`num_points >= 2`).
+pub fn evenly_spaced_floats(
+  value1 : Float,
+  value2 : Float,
+  num_points : Int32,
+) -> Array[Float] raise KllError {
+  if num_points < 2 {
+    raise KllError::InvalidArgument(
+      "num_points must be >= 2, got \{num_points}",
+    )
+  }
+  if value1.is_nan() || value2.is_nan() {
+    raise KllError::InvalidArgument("Endpoint values must not be NaN")
+  }
+  let out = Array::make(num_points, (0.0 : Float))
+  out[0] = value1
+  out[num_points - 1] = value2
+  if num_points == 2 {
+    return out
+  }
+  let delta = (value2 - value1) / Float::from_int(num_points - 1)
+  for i = 1; i < num_points - 1; i = i + 1 {
+    out[i] = Float::from_int(i) * delta + value1
+  }
+  out
+}
+
+///|
+/// Returns `num_points` logarithmically spaced `Double` values between positive `value1` and `value2` inclusive.
+pub fn evenly_log_spaced(
+  value1 : Double,
+  value2 : Double,
+  num_points : Int32,
+) -> Array[Double] raise KllError {
+  if num_points < 2 {
+    raise KllError::InvalidArgument(
+      "num_points must be >= 2, got \{num_points}",
+    )
+  }
+  if value1.is_nan() || value2.is_nan() || value1 <= 0.0 || value2 <= 0.0 {
+    raise KllError::InvalidArgument("value1 and value2 must be > 0 and not NaN")
+  }
+  let log1 = @math.ln(value1)
+  let log2 = @math.ln(value2)
+  let out = evenly_spaced_doubles(log1, log2, num_points)
+  for i = 0; i < num_points; i = i + 1 {
+    out[i] = @math.exp(out[i])
+  }
+  out[0] = value1
+  out[num_points - 1] = value2
+  out
+}
+
+///|
 /// Returns the approximate normalized rank error (99% confidence) for a given `k`.
 ///
 /// - If `pmf` is `true`, returns the double-sided error bound for `get_pmf`.

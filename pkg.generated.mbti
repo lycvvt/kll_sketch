@@ -16,6 +16,12 @@ pub const MIN_K : Int32 = 8
 
 pub fn equally_spaced_ranks(Int32) -> Array[Double] raise KllError
 
+pub fn evenly_log_spaced(Double, Double, Int32) -> Array[Double] raise KllError
+
+pub fn evenly_spaced_doubles(Double, Double, Int32) -> Array[Double] raise KllError
+
+pub fn evenly_spaced_floats(Float, Float, Int32) -> Array[Float] raise KllError
+
 pub fn get_k_from_epsilon(Double, Bool) -> Int32
 
 pub fn get_normalized_rank_error(Int32, Bool) -> Double
@@ -59,6 +65,7 @@ pub fn KllDoublesSketch::get_cdf(Self, Array[Double], criteria? : SearchCriteria
 pub fn KllDoublesSketch::get_k(Self) -> Int32
 pub fn KllDoublesSketch::get_m(Self) -> Int32
 pub fn KllDoublesSketch::get_max_item(Self) -> Double raise KllError
+pub fn KllDoublesSketch::get_median(Self, criteria? : SearchCriteria) -> Double raise KllError
 pub fn KllDoublesSketch::get_min_item(Self) -> Double raise KllError
 pub fn KllDoublesSketch::get_min_k(Self) -> Int32
 pub fn KllDoublesSketch::get_n(Self) -> Int64
@@ -66,6 +73,7 @@ pub fn KllDoublesSketch::get_normalized_rank_error(Self, Bool) -> Double
 pub fn KllDoublesSketch::get_num_levels(Self) -> Int32
 pub fn KllDoublesSketch::get_num_retained(Self) -> Int32
 pub fn KllDoublesSketch::get_partition_boundaries(Self, Int32, criteria? : SearchCriteria) -> PartitionBoundaries[Double] raise KllError
+pub fn KllDoublesSketch::get_percentile(Self, Double, criteria? : SearchCriteria) -> Double raise KllError
 pub fn KllDoublesSketch::get_pmf(Self, Array[Double], criteria? : SearchCriteria) -> Array[Double] raise KllError
 pub fn KllDoublesSketch::get_quantile(Self, Double, criteria? : SearchCriteria) -> Double raise KllError
 pub fn KllDoublesSketch::get_quantile_lower_bound(Self, Double) -> Double raise KllError
@@ -117,6 +125,7 @@ pub fn KllFloatsSketch::get_cdf(Self, Array[Float], criteria? : SearchCriteria) 
 pub fn KllFloatsSketch::get_k(Self) -> Int32
 pub fn KllFloatsSketch::get_m(Self) -> Int32
 pub fn KllFloatsSketch::get_max_item(Self) -> Float raise KllError
+pub fn KllFloatsSketch::get_median(Self, criteria? : SearchCriteria) -> Float raise KllError
 pub fn KllFloatsSketch::get_min_item(Self) -> Float raise KllError
 pub fn KllFloatsSketch::get_min_k(Self) -> Int32
 pub fn KllFloatsSketch::get_n(Self) -> Int64
@@ -124,6 +133,7 @@ pub fn KllFloatsSketch::get_normalized_rank_error(Self, Bool) -> Double
 pub fn KllFloatsSketch::get_num_levels(Self) -> Int32
 pub fn KllFloatsSketch::get_num_retained(Self) -> Int32
 pub fn KllFloatsSketch::get_partition_boundaries(Self, Int32, criteria? : SearchCriteria) -> PartitionBoundaries[Float] raise KllError
+pub fn KllFloatsSketch::get_percentile(Self, Double, criteria? : SearchCriteria) -> Float raise KllError
 pub fn KllFloatsSketch::get_pmf(Self, Array[Float], criteria? : SearchCriteria) -> Array[Double] raise KllError
 pub fn KllFloatsSketch::get_quantile(Self, Double, criteria? : SearchCriteria) -> Float raise KllError
 pub fn KllFloatsSketch::get_quantile_lower_bound(Self, Double) -> Float raise KllError
@@ -175,6 +185,7 @@ pub fn KllLongsSketch::get_cdf(Self, Array[Int64], criteria? : SearchCriteria) -
 pub fn KllLongsSketch::get_k(Self) -> Int32
 pub fn KllLongsSketch::get_m(Self) -> Int32
 pub fn KllLongsSketch::get_max_item(Self) -> Int64 raise KllError
+pub fn KllLongsSketch::get_median(Self, criteria? : SearchCriteria) -> Int64 raise KllError
 pub fn KllLongsSketch::get_min_item(Self) -> Int64 raise KllError
 pub fn KllLongsSketch::get_min_k(Self) -> Int32
 pub fn KllLongsSketch::get_n(Self) -> Int64
@@ -182,6 +193,7 @@ pub fn KllLongsSketch::get_normalized_rank_error(Self, Bool) -> Double
 pub fn KllLongsSketch::get_num_levels(Self) -> Int32
 pub fn KllLongsSketch::get_num_retained(Self) -> Int32
 pub fn KllLongsSketch::get_partition_boundaries(Self, Int32, criteria? : SearchCriteria) -> PartitionBoundaries[Int64] raise KllError
+pub fn KllLongsSketch::get_percentile(Self, Double, criteria? : SearchCriteria) -> Int64 raise KllError
 pub fn KllLongsSketch::get_pmf(Self, Array[Int64], criteria? : SearchCriteria) -> Array[Double] raise KllError
 pub fn KllLongsSketch::get_quantile(Self, Double, criteria? : SearchCriteria) -> Int64 raise KllError
 pub fn KllLongsSketch::get_quantile_lower_bound(Self, Double) -> Int64 raise KllError

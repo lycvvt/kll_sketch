@@ -813,3 +813,50 @@ test "merge_all and down_sample for doubles, floats, and longs" {
     l_down.get_serialized_size_bytes() < lsk.get_serialized_size_bytes(),
   )
 }
+
+///|
+test "evenly_spaced helpers and get_median / get_percentile shorthands" {
+  let lin_d = @kll_sketch.evenly_spaced_doubles(0.0, 10.0, 5)
+  assert_eq(lin_d, [0.0, 2.5, 5.0, 7.5, 10.0])
+  let lin_f = @kll_sketch.evenly_spaced_floats((0.0 : Float), (4.0 : Float), 3)
+  assert_eq(lin_f, [(0.0 : Float), (2.0 : Float), (4.0 : Float)])
+  let log_d = @kll_sketch.evenly_log_spaced(1.0, 1000.0, 4)
+  assert_eq(log_d.length(), 4)
+  assert_eq(log_d[0], 1.0)
+  assert_true((log_d[1] - 10.0).abs() < 1.0e-9)
+  assert_true((log_d[2] - 100.0).abs() < 1.0e-9)
+  assert_eq(log_d[3], 1000.0)
+
+  assert_true(
+    capture_err(() => @kll_sketch.evenly_spaced_doubles(0.0, 1.0, 1))
+    is Some(@kll_sketch.KllError::InvalidArgument(_)),
+  )
+  assert_true(
+    capture_err(() => @kll_sketch.evenly_log_spaced(0.0, 100.0, 3))
+    is Some(@kll_sketch.KllError::InvalidArgument(_)),
+  )
+
+  let dsk = @kll_sketch.KllDoublesSketch::new(k=200)
+  let fsk = @kll_sketch.KllFloatsSketch::new(k=200)
+  let lsk = @kll_sketch.KllLongsSketch::new(k=200)
+  for i = 1; i <= 1000; i = i + 1 {
+    dsk.update(i.to_double())
+    fsk.update(Float::from_int(i))
+    lsk.update(i.to_int64())
+  }
+  assert_eq(dsk.get_median(), dsk.get_quantile(0.5))
+  assert_eq(dsk.get_percentile(99.0), dsk.get_quantile(0.99))
+  assert_eq(fsk.get_median(), fsk.get_quantile(0.5))
+  assert_eq(fsk.get_percentile(95.0), fsk.get_quantile(0.95))
+  assert_eq(lsk.get_median(), lsk.get_quantile(0.5))
+  assert_eq(lsk.get_percentile(50.0), lsk.get_quantile(0.5))
+
+  assert_true(
+    capture_err(() => dsk.get_percentile(-1.0))
+    is Some(@kll_sketch.KllError::InvalidRank(_)),
+  )
+  assert_true(
+    capture_err(() => dsk.get_percentile(100.1))
+    is Some(@kll_sketch.KllError::InvalidRank(_)),
+  )
+}

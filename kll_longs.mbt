@@ -794,6 +794,28 @@ fn KllLongsSketch::ensure_sorted_view(
 }
 
 ///|
+/// Returns the approximate median (50th percentile).
+pub fn KllLongsSketch::get_median(
+  self : KllLongsSketch,
+  criteria~ : SearchCriteria = Inclusive,
+) -> Int64 raise KllError {
+  self.get_quantile(0.5, criteria~)
+}
+
+///|
+/// Returns the approximate quantile for `percentile` in `[0.0, 100.0]` (e.g. `99.0` for p99).
+pub fn KllLongsSketch::get_percentile(
+  self : KllLongsSketch,
+  percentile : Double,
+  criteria~ : SearchCriteria = Inclusive,
+) -> Int64 raise KllError {
+  if percentile.is_nan() || percentile < 0.0 || percentile > 100.0 {
+    raise KllError::InvalidRank(percentile / 100.0)
+  }
+  self.get_quantile(percentile / 100.0, criteria~)
+}
+
+///|
 /// Returns the approximate quantile for normalized `rank` in `[0.0, 1.0]`.
 pub fn KllLongsSketch::get_quantile(
   self : KllLongsSketch,
