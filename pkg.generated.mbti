@@ -53,6 +53,7 @@ pub struct KllDoublesSketch {
   mut sv_cum_weights : Array[Int64]
 }
 pub fn KllDoublesSketch::copy(Self) -> Self
+pub fn KllDoublesSketch::down_sample(Self, Int32) -> Self raise KllError
 pub fn KllDoublesSketch::from_bytes(Bytes) -> Self raise KllError
 pub fn KllDoublesSketch::get_cdf(Self, Array[Double], criteria? : SearchCriteria) -> Array[Double] raise KllError
 pub fn KllDoublesSketch::get_k(Self) -> Int32
@@ -82,6 +83,7 @@ pub fn KllDoublesSketch::is_level_zero_sorted(Self) -> Bool
 pub fn KllDoublesSketch::iter_weighted(Self) -> Array[(Double, Int64)]
 pub fn KllDoublesSketch::max_serialized_size_bytes(Int32, Int64) -> Int32 raise KllError
 pub fn KllDoublesSketch::merge(Self, Self) -> Unit raise KllError
+pub fn KllDoublesSketch::merge_all(Self, Array[Self]) -> Unit raise KllError
 pub fn KllDoublesSketch::new(k? : Int32) -> Self raise KllError
 pub fn KllDoublesSketch::new_with_seed(k? : Int32, UInt64) -> Self raise KllError
 pub fn KllDoublesSketch::reset(Self) -> Unit
@@ -109,6 +111,7 @@ pub struct KllFloatsSketch {
   mut sv_cum_weights : Array[Int64]
 }
 pub fn KllFloatsSketch::copy(Self) -> Self
+pub fn KllFloatsSketch::down_sample(Self, Int32) -> Self raise KllError
 pub fn KllFloatsSketch::from_bytes(Bytes) -> Self raise KllError
 pub fn KllFloatsSketch::get_cdf(Self, Array[Float], criteria? : SearchCriteria) -> Array[Double] raise KllError
 pub fn KllFloatsSketch::get_k(Self) -> Int32
@@ -138,6 +141,7 @@ pub fn KllFloatsSketch::is_level_zero_sorted(Self) -> Bool
 pub fn KllFloatsSketch::iter_weighted(Self) -> Array[(Float, Int64)]
 pub fn KllFloatsSketch::max_serialized_size_bytes(Int32, Int64) -> Int32 raise KllError
 pub fn KllFloatsSketch::merge(Self, Self) -> Unit raise KllError
+pub fn KllFloatsSketch::merge_all(Self, Array[Self]) -> Unit raise KllError
 pub fn KllFloatsSketch::new(k? : Int32) -> Self raise KllError
 pub fn KllFloatsSketch::new_with_seed(k? : Int32, UInt64) -> Self raise KllError
 pub fn KllFloatsSketch::reset(Self) -> Unit
@@ -165,6 +169,7 @@ pub struct KllLongsSketch {
   mut sv_cum_weights : Array[Int64]
 }
 pub fn KllLongsSketch::copy(Self) -> Self
+pub fn KllLongsSketch::down_sample(Self, Int32) -> Self raise KllError
 pub fn KllLongsSketch::from_bytes(Bytes) -> Self raise KllError
 pub fn KllLongsSketch::get_cdf(Self, Array[Int64], criteria? : SearchCriteria) -> Array[Double] raise KllError
 pub fn KllLongsSketch::get_k(Self) -> Int32
@@ -194,6 +199,7 @@ pub fn KllLongsSketch::is_level_zero_sorted(Self) -> Bool
 pub fn KllLongsSketch::iter_weighted(Self) -> Array[(Int64, Int64)]
 pub fn KllLongsSketch::max_serialized_size_bytes(Int32, Int64) -> Int32 raise KllError
 pub fn KllLongsSketch::merge(Self, Self) -> Unit raise KllError
+pub fn KllLongsSketch::merge_all(Self, Array[Self]) -> Unit raise KllError
 pub fn KllLongsSketch::new(k? : Int32) -> Self raise KllError
 pub fn KllLongsSketch::new_with_seed(k? : Int32, UInt64) -> Self raise KllError
 pub fn KllLongsSketch::reset(Self) -> Unit

@@ -757,3 +757,59 @@ test "get_partition_boundaries for doubles, floats, and longs" {
   assert_eq(lpb.boundaries[4], 4000L)
   assert_eq(lpb.num_delta_items, [1000L, 1000L, 1000L, 1000L])
 }
+
+///|
+test "merge_all and down_sample for doubles, floats, and longs" {
+  let s1 = @kll_sketch.KllDoublesSketch::new(k=400)
+  let s2 = @kll_sketch.KllDoublesSketch::new(k=400)
+  let s3 = @kll_sketch.KllDoublesSketch::new(k=400)
+  for i = 0; i < 2000; i = i + 1 {
+    s1.update(i.to_double())
+    s2.update((2000 + i).to_double())
+    s3.update((4000 + i).to_double())
+  }
+  let merged = @kll_sketch.KllDoublesSketch::new(k=400)
+  merged.merge_all([s1, s2, s3])
+  assert_eq(merged.get_n(), 6000L)
+  assert_eq(merged.get_min_item(), 0.0)
+  assert_eq(merged.get_max_item(), 5999.0)
+
+  // Downsample k=400 -> k=100 shrinks serialized size while preserving n, min, max, and accuracy
+  let compact = merged.down_sample(100)
+  assert_eq(compact.get_k(), 100)
+  assert_eq(compact.get_n(), 6000L)
+  assert_eq(compact.get_min_item(), 0.0)
+  assert_eq(compact.get_max_item(), 5999.0)
+  assert_true(
+    compact.get_serialized_size_bytes() < merged.get_serialized_size_bytes(),
+  )
+  let eps = compact.get_normalized_rank_error(false)
+  assert_true((compact.get_rank(3000.0) - 0.5).abs() <= eps)
+  // Upsampling rejected
+  assert_true(
+    capture_err(() => compact.down_sample(200))
+    is Some(@kll_sketch.KllError::InvalidArgument(_)),
+  )
+
+  let fsk = @kll_sketch.KllFloatsSketch::new(k=200)
+  for i = 1; i <= 2000; i = i + 1 {
+    fsk.update(Float::from_int(i))
+  }
+  let f_down = fsk.down_sample(50)
+  assert_eq(f_down.get_k(), 50)
+  assert_eq(f_down.get_n(), 2000L)
+  assert_true(
+    f_down.get_serialized_size_bytes() < fsk.get_serialized_size_bytes(),
+  )
+
+  let lsk = @kll_sketch.KllLongsSketch::new(k=200)
+  for i = 1; i <= 2000; i = i + 1 {
+    lsk.update(i.to_int64())
+  }
+  let l_down = lsk.down_sample(50)
+  assert_eq(l_down.get_k(), 50)
+  assert_eq(l_down.get_n(), 2000L)
+  assert_true(
+    l_down.get_serialized_size_bytes() < lsk.get_serialized_size_bytes(),
+  )
+}

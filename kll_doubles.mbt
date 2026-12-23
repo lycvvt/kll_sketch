@@ -570,6 +570,35 @@ pub fn KllDoublesSketch::merge(
 }
 
 ///|
+/// Merges all sketches in `others` into `self` in order without modifying any source sketch.
+pub fn KllDoublesSketch::merge_all(
+  self : KllDoublesSketch,
+  others : Array[KllDoublesSketch],
+) -> Unit raise KllError {
+  for other in others {
+    self.merge(other)
+  }
+}
+
+///|
+/// Returns a new sketch downsampled to accuracy parameter `new_k` (`8 <= new_k <= self.k`).
+/// Leaves `self` unmodified.
+pub fn KllDoublesSketch::down_sample(
+  self : KllDoublesSketch,
+  new_k : Int32,
+) -> KllDoublesSketch raise KllError {
+  check_k(new_k)
+  if new_k > self.k {
+    raise KllError::InvalidArgument(
+      "new_k (\{new_k}) must be <= current k (\{self.k})",
+    )
+  }
+  let target = KllDoublesSketch::new_with_seed(k=new_k, self.rng_state)
+  target.merge(self)
+  target
+}
+
+///|
 /// Returns an upper bound on the compact serialized byte size of a `KllDoublesSketch` for given `k` and `n`.
 pub fn KllDoublesSketch::max_serialized_size_bytes(
   k : Int32,
