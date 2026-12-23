@@ -485,3 +485,62 @@ test "batch vector update_all and update_slice for all sketch types" {
   lsk.update_slice(l_arr, 0, 0)
   assert_eq(lsk.get_n(), 1500L)
 }
+
+///|
+test "iter_weighted and get_sorted_view invariants for all sketch types" {
+  let empty_d = @kll_sketch.KllDoublesSketch::new()
+  assert_eq(empty_d.iter_weighted().length(), 0)
+  assert_true(
+    capture_err(() => empty_d.get_sorted_view())
+    is Some(@kll_sketch.KllError::EmptySketch(_)),
+  )
+
+  let dsk = @kll_sketch.KllDoublesSketch::new(k=100)
+  let fsk = @kll_sketch.KllFloatsSketch::new(k=100)
+  let lsk = @kll_sketch.KllLongsSketch::new(k=100)
+  for i = 1; i <= 3000; i = i + 1 {
+    dsk.update(i.to_double())
+    fsk.update(Float::from_int(i))
+    lsk.update(i.to_int64())
+  }
+
+  let mut d_weight = 0L
+  let d_pairs = dsk.iter_weighted()
+  assert_eq(d_pairs.length(), dsk.get_num_retained())
+  for pair in d_pairs {
+    let (v, w) = pair
+    assert_true(v >= 1.0 && v <= 3000.0)
+    assert_true(w >= 1L)
+    d_weight = d_weight + w
+  }
+  assert_eq(d_weight, 3000L)
+
+  let (dq, dw) = dsk.get_sorted_view()
+  assert_eq(dq.length(), dw.length())
+  assert_eq(dq[0], 1.0)
+  assert_eq(dq[dq.length() - 1], 3000.0)
+  assert_eq(dw[dw.length() - 1], 3000L)
+  for i = 1; i < dq.length(); i = i + 1 {
+    assert_true(dq[i - 1] <= dq[i])
+    assert_true(dw[i - 1] < dw[i])
+  }
+
+  let mut f_weight = 0L
+  for pair in fsk.iter_weighted() {
+    f_weight = f_weight + pair.1
+  }
+  assert_eq(f_weight, 3000L)
+  let (fq, fw) = fsk.get_sorted_view()
+  assert_eq(fq[0], (1.0 : Float))
+  assert_eq(fw[fw.length() - 1], 3000L)
+
+  let mut l_weight = 0L
+  for pair in lsk.iter_weighted() {
+    l_weight = l_weight + pair.1
+  }
+  assert_eq(l_weight, 3000L)
+  let (lq, lw) = lsk.get_sorted_view()
+  assert_eq(lq[0], 1L)
+  assert_eq(lq[lq.length() - 1], 3000L)
+  assert_eq(lw[lw.length() - 1], 3000L)
+}

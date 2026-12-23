@@ -71,9 +71,11 @@ pub fn KllDoublesSketch::get_rank_lower_bound(Self, Double) -> Double
 pub fn KllDoublesSketch::get_rank_upper_bound(Self, Double) -> Double
 pub fn KllDoublesSketch::get_ranks(Self, Array[Double], criteria? : SearchCriteria) -> Array[Double] raise KllError
 pub fn KllDoublesSketch::get_serialized_size_bytes(Self) -> Int32
+pub fn KllDoublesSketch::get_sorted_view(Self) -> (Array[Double], Array[Int64]) raise KllError
 pub fn KllDoublesSketch::is_empty(Self) -> Bool
 pub fn KllDoublesSketch::is_estimation_mode(Self) -> Bool
 pub fn KllDoublesSketch::is_level_zero_sorted(Self) -> Bool
+pub fn KllDoublesSketch::iter_weighted(Self) -> Array[(Double, Int64)]
 pub fn KllDoublesSketch::merge(Self, Self) -> Unit raise KllError
 pub fn KllDoublesSketch::new(k? : Int32) -> Self raise KllError
 pub fn KllDoublesSketch::reset(Self) -> Unit
@@ -121,9 +123,11 @@ pub fn KllFloatsSketch::get_rank_lower_bound(Self, Double) -> Double
 pub fn KllFloatsSketch::get_rank_upper_bound(Self, Double) -> Double
 pub fn KllFloatsSketch::get_ranks(Self, Array[Float], criteria? : SearchCriteria) -> Array[Double] raise KllError
 pub fn KllFloatsSketch::get_serialized_size_bytes(Self) -> Int32
+pub fn KllFloatsSketch::get_sorted_view(Self) -> (Array[Float], Array[Int64]) raise KllError
 pub fn KllFloatsSketch::is_empty(Self) -> Bool
 pub fn KllFloatsSketch::is_estimation_mode(Self) -> Bool
 pub fn KllFloatsSketch::is_level_zero_sorted(Self) -> Bool
+pub fn KllFloatsSketch::iter_weighted(Self) -> Array[(Float, Int64)]
 pub fn KllFloatsSketch::merge(Self, Self) -> Unit raise KllError
 pub fn KllFloatsSketch::new(k? : Int32) -> Self raise KllError
 pub fn KllFloatsSketch::reset(Self) -> Unit
@@ -171,9 +175,11 @@ pub fn KllLongsSketch::get_rank_lower_bound(Self, Double) -> Double
 pub fn KllLongsSketch::get_rank_upper_bound(Self, Double) -> Double
 pub fn KllLongsSketch::get_ranks(Self, Array[Int64], criteria? : SearchCriteria) -> Array[Double] raise KllError
 pub fn KllLongsSketch::get_serialized_size_bytes(Self) -> Int32
+pub fn KllLongsSketch::get_sorted_view(Self) -> (Array[Int64], Array[Int64]) raise KllError
 pub fn KllLongsSketch::is_empty(Self) -> Bool
 pub fn KllLongsSketch::is_estimation_mode(Self) -> Bool
 pub fn KllLongsSketch::is_level_zero_sorted(Self) -> Bool
+pub fn KllLongsSketch::iter_weighted(Self) -> Array[(Int64, Int64)]
 pub fn KllLongsSketch::merge(Self, Self) -> Unit raise KllError
 pub fn KllLongsSketch::new(k? : Int32) -> Self raise KllError
 pub fn KllLongsSketch::reset(Self) -> Unit

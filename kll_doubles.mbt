@@ -925,6 +925,37 @@ pub fn KllDoublesSketch::get_pmf(
 }
 
 ///|
+/// Returns all retained `(item, weight)` pairs across all sketch levels (empty array if sketch is empty).
+pub fn KllDoublesSketch::iter_weighted(
+  self : KllDoublesSketch,
+) -> Array[(Double, Int64)] {
+  if self.is_empty() {
+    return []
+  }
+  let out : Array[(Double, Int64)] = []
+  let num_levels = self.get_num_levels()
+  let mut weight = 1L
+  for lvl = 0; lvl < num_levels; lvl = lvl + 1 {
+    let start = self.levels[lvl]
+    let end = self.levels[lvl + 1]
+    for i = start; i < end; i = i + 1 {
+      out.push((self.items[i], weight))
+    }
+    weight = weight << 1
+  }
+  out
+}
+
+///|
+/// Returns a copy of the sorted view `(quantiles, cumulative_weights)`.
+pub fn KllDoublesSketch::get_sorted_view(
+  self : KllDoublesSketch,
+) -> (Array[Double], Array[Int64]) raise KllError {
+  self.ensure_sorted_view()
+  (self.sv_quantiles.copy(), self.sv_cum_weights.copy())
+}
+
+///|
 /// Returns a human-readable summary of this sketch.
 pub fn KllDoublesSketch::summary(
   self : KllDoublesSketch,
