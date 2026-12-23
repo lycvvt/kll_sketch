@@ -20,31 +20,40 @@ fn main {
     node_b.update_all(batch_b)
     node_c.update_all(batch_c)
 
-    // Merge serialized node sketches into a cluster-wide sketch
+    // Merge serialized node sketches into a cluster-wide sketch in one call
     let cluster = node_a.copy()
-    cluster.merge(@kll.KllDoublesSketch::from_bytes(node_b.to_bytes()))
-    cluster.merge(@kll.KllDoublesSketch::from_bytes(node_c.to_bytes()))
+    cluster.merge_all([
+      @kll.KllDoublesSketch::from_bytes(node_b.to_bytes()),
+      @kll.KllDoublesSketch::from_bytes(node_c.to_bytes()),
+    ])
 
     let n = cluster.get_n()
     let max_bytes = @kll.KllDoublesSketch::max_serialized_size_bytes(200, n)
     println(
       "Cluster latency sketch: n=\{n}, compact=\{cluster.get_serialized_size_bytes()}B (bound=\{max_bytes}B)",
     )
-
-    let pct_ranks = [0.5, 0.9, 0.95, 0.99, 0.999]
-    let pcts = cluster.get_quantiles(pct_ranks)
     println(
-      "p50=\{pcts[0]}ms, p90=\{pcts[1]}ms, p95=\{pcts[2]}ms, p99=\{pcts[3]}ms, p99.9=\{pcts[4]}ms",
+      "median=\{cluster.get_median()}ms, p90=\{cluster.get_percentile(90.0)}ms, p95=\{cluster.get_percentile(95.0)}ms, p99=\{cluster.get_percentile(99.0)}ms, p99.9=\{cluster.get_percentile(99.9)}ms",
     )
 
-    let buckets = [20.0, 50.0, 100.0, 200.0]
-    let pmf = cluster.get_pmf(buckets)
+    // Logarithmic histogram buckets for wide-range latency distribution
+    let log_splits = @kll.evenly_log_spaced(10.0, 300.0, 4)
+    let pmf = cluster.get_pmf(log_splits)
     println(
-      "SLA buckets (<20, 20-50, 50-100, 100-200, >=200 ms): \{pmf[0]}, \{pmf[1]}, \{pmf[2]}, \{pmf[3]}, \{pmf[4]}",
+      "Log-spaced PMF (5 buckets across 10..300ms): \{pmf[0]}, \{pmf[1]}, \{pmf[2]}, \{pmf[3]}, \{pmf[4]}",
     )
 
-    let deciles = cluster.get_quantiles(@kll.equally_spaced_ranks(10))
-    println("Min=\{deciles[0]}ms, Median=\{deciles[5]}ms, Max=\{deciles[10]}ms")
+    // Equal-weight range partition boundaries for distributed sharding
+    let pb = cluster.get_partition_boundaries(4)
+    println(
+      "4-way partition boundaries: \{pb.boundaries[0]} .. \{pb.boundaries[1]} .. \{pb.boundaries[2]} .. \{pb.boundaries[3]} .. \{pb.boundaries[4]}",
+    )
+
+    // Downsample k=200 -> k=64 for compact archival storage
+    let archive = cluster.down_sample(64)
+    println(
+      "Archived sketch (k=64): \{archive.get_serialized_size_bytes()}B, median=\{archive.get_median()}ms",
+    )
   } catch {
     e => println("Error: \{e}")
   }

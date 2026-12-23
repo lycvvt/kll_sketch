@@ -15,13 +15,14 @@ A pure MoonBit (`>= 1.0.0-rc1`) implementation of the **Apache DataSketches KLL 
   - Configurable `k` in `[8, 65535]` (default `k = 200`, `m = 8`), rejecting out-of-range parameters immediately.
   - Lazy hierarchical level compaction with unbiased odd/even halving and exact `min`/`max`/`n` invariants.
   - Floating-point `NaN` values are ignored on update; `-0.0`/`+0.0`, `±Infinity`, and `Int64` extremes (`MIN_VALUE`/`MAX_VALUE`) are handled accurately.
-  - Safe merging across equal or different `k` values (maintaining dynamic `min_k`), keeping source sketches immutable and rejecting self-merge.
+  - Safe merging (`merge`, `merge_all`) across equal or different `k` values (maintaining dynamic `min_k`), keeping source sketches immutable and rejecting self-merge.
+  - Downsampling (`down_sample(new_k)`), deep copy (`copy`), deterministic seeded constructors (`new_with_seed`), weighted item iteration (`iter_weighted`), sorted-view inspection (`get_sorted_view`), and pre-sizing bounds (`max_serialized_size_bytes`).
   - Single-item (`update`), batch vector (`update_all`, `update_slice`), and weighted (`update_weighted`) updates.
-  - Deep copy (`copy`), deterministic seeded constructors (`new_with_seed`), weighted item iteration (`iter_weighted`), sorted-view inspection (`get_sorted_view`), and pre-sizing bounds (`max_serialized_size_bytes`).
 - **DataSketches-aligned quantile & distribution queries**:
-  - `get_quantile` / `get_quantiles` (with `equally_spaced_ranks` helper)
+  - `get_quantile` / `get_quantiles` / `get_median` / `get_percentile` (with `equally_spaced_ranks` helper)
   - `get_rank` / `get_ranks`
-  - `get_pmf` / `get_cdf`
+  - `get_pmf` / `get_cdf` (with `evenly_spaced_doubles`, `evenly_spaced_floats`, and `evenly_log_spaced` split-point generators)
+  - `get_partition_boundaries` returning `PartitionBoundaries[T]` for equal-weight distributed range partitioning
   - Full support for both `SearchCriteria::Inclusive` and `SearchCriteria::Exclusive`.
   - Error bounds (`get_normalized_rank_error`, `get_k_from_epsilon`, `get_rank_lower_bound`, `get_rank_upper_bound`, `get_quantile_lower_bound`, `get_quantile_upper_bound`).
 - **Cross-language compact binary SerDe (Little-Endian)**:
@@ -89,6 +90,7 @@ moon run examples/latency_monitor
 ├── kll_helper.mbt            # KLL capacity math, error bounds, PRNG, weight validation
 ├── inequality_search.mbt     # Duplicate-safe LT/LE/GE/GT binary search
 ├── preamble.mbt              # Little-endian binary codec & strict image validator
+├── partition_boundaries.mbt  # Range-partition boundaries (PartitionBoundaries[T])
 ├── kll_doubles.mbt           # KllDoublesSketch implementation
 ├── kll_floats.mbt            # KllFloatsSketch implementation
 ├── kll_longs.mbt             # KllLongsSketch implementation
