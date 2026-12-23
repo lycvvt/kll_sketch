@@ -21,7 +21,17 @@ pub struct KllLongsSketch {
 pub fn KllLongsSketch::new(
   k~ : Int32 = DEFAULT_K,
 ) -> KllLongsSketch raise KllError {
+  KllLongsSketch::new_with_seed(k~, DEFAULT_RNG_SEED)
+}
+
+///|
+/// Creates a new empty `KllLongsSketch` with an explicit compaction PRNG `seed` for deterministic runs.
+pub fn KllLongsSketch::new_with_seed(
+  k~ : Int32 = DEFAULT_K,
+  seed : UInt64,
+) -> KllLongsSketch raise KllError {
   check_k(k)
+  let rng_state = if seed == 0UL { DEFAULT_RNG_SEED } else { seed }
   {
     k,
     m: DEFAULT_M,
@@ -32,7 +42,7 @@ pub fn KllLongsSketch::new(
     max_item: @int64.MIN_VALUE,
     levels: [k, k],
     items: [],
-    rng_state: DEFAULT_RNG_SEED,
+    rng_state,
     sv_valid: false,
     sv_quantiles: [],
     sv_cum_weights: [],

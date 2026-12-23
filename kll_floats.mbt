@@ -21,8 +21,18 @@ pub struct KllFloatsSketch {
 pub fn KllFloatsSketch::new(
   k~ : Int32 = DEFAULT_K,
 ) -> KllFloatsSketch raise KllError {
+  KllFloatsSketch::new_with_seed(k~, DEFAULT_RNG_SEED)
+}
+
+///|
+/// Creates a new empty `KllFloatsSketch` with an explicit compaction PRNG `seed` for deterministic runs.
+pub fn KllFloatsSketch::new_with_seed(
+  k~ : Int32 = DEFAULT_K,
+  seed : UInt64,
+) -> KllFloatsSketch raise KllError {
   check_k(k)
   let nan = Float::from_double(@double.not_a_number)
+  let rng_state = if seed == 0UL { DEFAULT_RNG_SEED } else { seed }
   {
     k,
     m: DEFAULT_M,
@@ -33,7 +43,7 @@ pub fn KllFloatsSketch::new(
     max_item: nan,
     levels: [k, k],
     items: [],
-    rng_state: DEFAULT_RNG_SEED,
+    rng_state,
     sv_valid: false,
     sv_quantiles: [],
     sv_cum_weights: [],

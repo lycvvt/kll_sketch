@@ -21,7 +21,17 @@ pub struct KllDoublesSketch {
 pub fn KllDoublesSketch::new(
   k~ : Int32 = DEFAULT_K,
 ) -> KllDoublesSketch raise KllError {
+  KllDoublesSketch::new_with_seed(k~, DEFAULT_RNG_SEED)
+}
+
+///|
+/// Creates a new empty `KllDoublesSketch` with an explicit compaction PRNG `seed` for deterministic runs.
+pub fn KllDoublesSketch::new_with_seed(
+  k~ : Int32 = DEFAULT_K,
+  seed : UInt64,
+) -> KllDoublesSketch raise KllError {
   check_k(k)
+  let rng_state = if seed == 0UL { DEFAULT_RNG_SEED } else { seed }
   {
     k,
     m: DEFAULT_M,
@@ -32,7 +42,7 @@ pub fn KllDoublesSketch::new(
     max_item: @double.not_a_number,
     levels: [k, k],
     items: [],
-    rng_state: DEFAULT_RNG_SEED,
+    rng_state,
     sv_valid: false,
     sv_quantiles: [],
     sv_cum_weights: [],

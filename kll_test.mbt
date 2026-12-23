@@ -601,3 +601,39 @@ test "max_serialized_size_bytes upper bound and deep copy isolation" {
   assert_eq(lsk.get_min_item(), 1L)
   assert_eq(l_clone.get_min_item(), -100L)
 }
+
+///|
+test "seeded constructors reproducibility and equally_spaced_ranks" {
+  let ranks = @kll_sketch.equally_spaced_ranks(4)
+  assert_eq(ranks, [0.0, 0.25, 0.5, 0.75, 1.0])
+  assert_true(
+    capture_err(() => @kll_sketch.equally_spaced_ranks(0))
+    is Some(@kll_sketch.KllError::InvalidArgument(_)),
+  )
+
+  let a = @kll_sketch.KllDoublesSketch::new_with_seed(k=100, 123456789UL)
+  let b = @kll_sketch.KllDoublesSketch::new_with_seed(k=100, 123456789UL)
+  let c = @kll_sketch.KllDoublesSketch::new_with_seed(k=100, 987654321UL)
+  for i = 0; i < 4000; i = i + 1 {
+    let v = i.to_double()
+    a.update(v)
+    b.update(v)
+    c.update(v)
+  }
+  assert_eq(a.to_bytes(), b.to_bytes())
+  let qs = a.get_quantiles(ranks)
+  assert_eq(qs.length(), 5)
+  assert_eq(qs[0], 0.0)
+  assert_eq(qs[4], 3999.0)
+  let eps = c.get_normalized_rank_error(false)
+  assert_true((c.get_rank(2000.0) - 0.5).abs() <= eps)
+
+  let f0 = @kll_sketch.KllFloatsSketch::new_with_seed(k=64, 0UL)
+  let l0 = @kll_sketch.KllLongsSketch::new_with_seed(k=64, 0UL)
+  for i = 0; i < 500; i = i + 1 {
+    f0.update(Float::from_int(i))
+    l0.update(i.to_int64())
+  }
+  assert_eq(f0.get_n(), 500L)
+  assert_eq(l0.get_n(), 500L)
+}

@@ -231,6 +231,27 @@ fn weights_match_n(
 }
 
 ///|
+/// Returns `num_intervals + 1` equally spaced normalized ranks in `[0.0, 1.0]`.
+/// For example, `equally_spaced_ranks(4)` returns `[0.0, 0.25, 0.5, 0.75, 1.0]`.
+pub fn equally_spaced_ranks(
+  num_intervals : Int32,
+) -> Array[Double] raise KllError {
+  if num_intervals < 1 {
+    raise KllError::InvalidArgument(
+      "num_intervals must be >= 1, got \{num_intervals}",
+    )
+  }
+  let out = Array::make(num_intervals + 1, 0.0)
+  out[0] = 0.0
+  out[num_intervals] = 1.0
+  let delta = 1.0 / num_intervals.to_double()
+  for i = 1; i < num_intervals; i = i + 1 {
+    out[i] = i.to_double() * delta
+  }
+  out
+}
+
+///|
 /// Returns the approximate normalized rank error (99% confidence) for a given `k`.
 ///
 /// - If `pmf` is `true`, returns the double-sided error bound for `get_pmf`.
