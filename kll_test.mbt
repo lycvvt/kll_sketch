@@ -544,3 +544,60 @@ test "iter_weighted and get_sorted_view invariants for all sketch types" {
   assert_eq(lq[lq.length() - 1], 3000L)
   assert_eq(lw[lw.length() - 1], 3000L)
 }
+
+///|
+test "max_serialized_size_bytes upper bound and deep copy isolation" {
+  assert_eq(@kll_sketch.KllDoublesSketch::max_serialized_size_bytes(200, 0L), 8)
+  assert_eq(
+    @kll_sketch.KllDoublesSketch::max_serialized_size_bytes(200, 1L),
+    16,
+  )
+  assert_eq(@kll_sketch.KllFloatsSketch::max_serialized_size_bytes(200, 1L), 12)
+  assert_eq(@kll_sketch.KllLongsSketch::max_serialized_size_bytes(200, 1L), 16)
+  assert_true(
+    capture_err(() => {
+      @kll_sketch.KllDoublesSketch::max_serialized_size_bytes(200, -1L)
+    })
+    is Some(@kll_sketch.KllError::InvalidArgument(_)),
+  )
+
+  let dsk = @kll_sketch.KllDoublesSketch::new(k=200)
+  let fsk = @kll_sketch.KllFloatsSketch::new(k=200)
+  let lsk = @kll_sketch.KllLongsSketch::new(k=200)
+  for i = 1; i <= 10000; i = i + 1 {
+    dsk.update(i.to_double())
+    fsk.update(Float::from_int(i))
+    lsk.update(i.to_int64())
+  }
+  assert_true(
+    dsk.get_serialized_size_bytes() <=
+    @kll_sketch.KllDoublesSketch::max_serialized_size_bytes(200, 10000L),
+  )
+  assert_true(
+    fsk.get_serialized_size_bytes() <=
+    @kll_sketch.KllFloatsSketch::max_serialized_size_bytes(200, 10000L),
+  )
+  assert_true(
+    lsk.get_serialized_size_bytes() <=
+    @kll_sketch.KllLongsSketch::max_serialized_size_bytes(200, 10000L),
+  )
+
+  // Deep copy isolation
+  let d_clone = dsk.copy()
+  assert_eq(d_clone.to_bytes(), dsk.to_bytes())
+  d_clone.update(999999.0)
+  assert_eq(dsk.get_n(), 10000L)
+  assert_eq(dsk.get_max_item(), 10000.0)
+  assert_eq(d_clone.get_n(), 10001L)
+  assert_eq(d_clone.get_max_item(), 999999.0)
+
+  let f_clone = fsk.copy()
+  f_clone.reset()
+  assert_eq(fsk.get_n(), 10000L)
+  assert_eq(f_clone.is_empty(), true)
+
+  let l_clone = lsk.copy()
+  l_clone.update(-100L)
+  assert_eq(lsk.get_min_item(), 1L)
+  assert_eq(l_clone.get_min_item(), -100L)
+}

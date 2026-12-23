@@ -244,6 +244,45 @@ pub fn get_normalized_rank_error(k : Int32, pmf : Bool) -> Double {
 }
 
 ///|
+/// Computes the upper bound on compact serialized byte size for a KLL sketch with
+/// parameters `k`, stream length `n`, and fixed item width `item_bytes` (4 for Float, 8 for Double/Int64).
+fn max_compact_serialized_size_bytes(
+  k : Int32,
+  n : Int64,
+  item_bytes : Int32,
+) -> Int32 raise KllError {
+  check_k(k)
+  if n < 0L {
+    raise KllError::InvalidArgument("Stream length n must be >= 0, got \{n}")
+  }
+  if n == 0L {
+    return DATA_START_SINGLE_ITEM
+  }
+  if n == 1L {
+    return DATA_START_SINGLE_ITEM + item_bytes
+  }
+  let mut num_levels = 0
+  let mut max_items = 0
+  let mut max_n = 0L
+  while true {
+    num_levels = num_levels + 1
+    let mut cum_items = 0
+    let mut cum_n = 0L
+    for lvl = 0; lvl < num_levels; lvl = lvl + 1 {
+      let items = level_capacity(k, num_levels, lvl, DEFAULT_M)
+      cum_items = cum_items + items
+      cum_n = cum_n + (items.to_int64() << lvl)
+    }
+    max_items = cum_items
+    max_n = cum_n
+    if max_n >= n || num_levels >= MAX_NUM_LEVELS {
+      break
+    }
+  }
+  DATA_START_FULL + num_levels * 4 + (max_items + 2) * item_bytes
+}
+
+///|
 /// Returns the approximate `k` parameter needed to achieve the target normalized rank error `epsilon`.
 pub fn get_k_from_epsilon(epsilon : Double, pmf : Bool) -> Int32 {
   let eps = if epsilon < MIN_EPS { MIN_EPS } else { epsilon }

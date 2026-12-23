@@ -560,6 +560,35 @@ pub fn KllDoublesSketch::merge(
 }
 
 ///|
+/// Returns an upper bound on the compact serialized byte size of a `KllDoublesSketch` for given `k` and `n`.
+pub fn KllDoublesSketch::max_serialized_size_bytes(
+  k : Int32,
+  n : Int64,
+) -> Int32 raise KllError {
+  max_compact_serialized_size_bytes(k, n, 8)
+}
+
+///|
+/// Returns an independent deep copy of this sketch.
+pub fn KllDoublesSketch::copy(self : KllDoublesSketch) -> KllDoublesSketch {
+  {
+    k: self.k,
+    m: self.m,
+    n: self.n,
+    min_k: self.min_k,
+    is_level_zero_sorted: self.is_level_zero_sorted,
+    min_item: self.min_item,
+    max_item: self.max_item,
+    levels: self.levels.copy(),
+    items: self.items.copy(),
+    rng_state: self.rng_state,
+    sv_valid: self.sv_valid,
+    sv_quantiles: self.sv_quantiles.copy(),
+    sv_cum_weights: self.sv_cum_weights.copy(),
+  }
+}
+
+///|
 /// Resets this sketch to empty while preserving `k`.
 pub fn KllDoublesSketch::reset(self : KllDoublesSketch) -> Unit {
   self.n = 0L
