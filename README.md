@@ -1,4 +1,4 @@
-# `lycvvt/kll_sketch`
+# `kll_sketch`
 
 [![CI](https://github.com/lycvvt/kll_sketch/actions/workflows/ci.yml/badge.svg)](https://github.com/lycvvt/kll_sketch/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
