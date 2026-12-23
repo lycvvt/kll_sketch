@@ -172,7 +172,7 @@ pub fn KllDoublesSketch::to_bytes(self : KllDoublesSketch) -> Bytes {
     push_u8(buf, 3, flags)
     push_u16_le(buf, 4, self.k)
     push_u8(buf, 6, self.m)
-    push_f64_le(buf, DATA_START_SINGLE_ITEM, self.items[self.k - 1])
+    push_f64_le(buf, DATA_START_SINGLE_ITEM, self.items[self.levels[0]])
     return Bytes::from_array(buf)
   }
 

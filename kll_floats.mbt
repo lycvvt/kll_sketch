@@ -174,7 +174,7 @@ pub fn KllFloatsSketch::to_bytes(self : KllFloatsSketch) -> Bytes {
     push_u8(buf, 3, flags)
     push_u16_le(buf, 4, self.k)
     push_u8(buf, 6, self.m)
-    push_f32_le(buf, DATA_START_SINGLE_ITEM, self.items[self.k - 1])
+    push_f32_le(buf, DATA_START_SINGLE_ITEM, self.items[self.levels[0]])
     return Bytes::from_array(buf)
   }
 
