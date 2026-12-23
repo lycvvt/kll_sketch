@@ -201,6 +201,69 @@ pub fn KllLongsSketch::update(self : KllLongsSketch, item : Int64) -> Unit {
 }
 
 ///|
+/// Updates the sketch with all elements in `items`.
+pub fn KllLongsSketch::update_all(
+  self : KllLongsSketch,
+  items : Array[Int64],
+) -> Unit raise KllError {
+  self.update_slice(items, 0, items.length())
+}
+
+///|
+/// Updates the sketch with `length` elements from `items` starting at `offset`.
+pub fn KllLongsSketch::update_slice(
+  self : KllLongsSketch,
+  items : Array[Int64],
+  offset : Int32,
+  length : Int32,
+) -> Unit raise KllError {
+  if offset < 0 || length < 0 || offset + length > items.length() {
+    raise KllError::InvalidArgument(
+      "Invalid slice bounds: offset=\{offset}, length=\{length}, array_len=\{items.length()}",
+    )
+  }
+  if length == 0 {
+    return
+  }
+  check_n_increase(self.n, length.to_int64())
+  self.ensure_capacity()
+  if self.n == 0L {
+    self.min_item = items[offset]
+    self.max_item = items[offset]
+  }
+  let mut count = 0
+  while count < length {
+    if self.levels[0] == 0 {
+      self.compress_while_updating()
+    }
+    let space_needed = length - count
+    let free_space = self.levels[0]
+    let to_copy = if space_needed < free_space {
+      space_needed
+    } else {
+      free_space
+    }
+    let dst_offset = free_space - to_copy
+    let src_offset = offset + count
+    for i = 0; i < to_copy; i = i + 1 {
+      let v = items[src_offset + i]
+      self.items[dst_offset + i] = v
+      if v < self.min_item {
+        self.min_item = v
+      }
+      if v > self.max_item {
+        self.max_item = v
+      }
+    }
+    count = count + to_copy
+    self.n = self.n + to_copy.to_int64()
+    self.levels[0] = dst_offset
+  }
+  self.is_level_zero_sorted = false
+  self.sv_valid = false
+}
+
+///|
 /// Updates the sketch with `item` repeated `weight` times (`weight >= 1`).
 pub fn KllLongsSketch::update_weighted(
   self : KllLongsSketch,

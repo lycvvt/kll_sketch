@@ -220,6 +220,84 @@ pub fn KllFloatsSketch::update(self : KllFloatsSketch, item : Float) -> Unit {
 }
 
 ///|
+/// Updates the sketch with all elements in `items`. `NaN` values are ignored.
+pub fn KllFloatsSketch::update_all(
+  self : KllFloatsSketch,
+  items : Array[Float],
+) -> Unit raise KllError {
+  self.update_slice(items, 0, items.length())
+}
+
+///|
+/// Updates the sketch with `length` elements from `items` starting at `offset`.
+/// Uses a fast bulk-copy path when no `NaN` is present in the slice.
+pub fn KllFloatsSketch::update_slice(
+  self : KllFloatsSketch,
+  items : Array[Float],
+  offset : Int32,
+  length : Int32,
+) -> Unit raise KllError {
+  if offset < 0 || length < 0 || offset + length > items.length() {
+    raise KllError::InvalidArgument(
+      "Invalid slice bounds: offset=\{offset}, length=\{length}, array_len=\{items.length()}",
+    )
+  }
+  if length == 0 {
+    return
+  }
+  check_n_increase(self.n, length.to_int64())
+  self.ensure_capacity()
+  let end = offset + length
+  let mut has_nan = false
+  for i = offset; i < end; i = i + 1 {
+    if items[i].is_nan() {
+      has_nan = true
+      break
+    }
+  }
+  if !has_nan {
+    if self.n == 0L || self.min_item.is_nan() {
+      self.min_item = items[offset]
+      self.max_item = items[offset]
+    }
+    let mut count = 0
+    while count < length {
+      if self.levels[0] == 0 {
+        self.compress_while_updating()
+      }
+      let space_needed = length - count
+      let free_space = self.levels[0]
+      let to_copy = if space_needed < free_space {
+        space_needed
+      } else {
+        free_space
+      }
+      let dst_offset = free_space - to_copy
+      let src_offset = offset + count
+      for i = 0; i < to_copy; i = i + 1 {
+        let v = items[src_offset + i]
+        self.items[dst_offset + i] = v
+        self.min_item = float_min(self.min_item, v)
+        self.max_item = float_max(self.max_item, v)
+      }
+      count = count + to_copy
+      self.n = self.n + to_copy.to_int64()
+      self.levels[0] = dst_offset
+    }
+    self.is_level_zero_sorted = false
+    self.sv_valid = false
+    return
+  }
+  for i = offset; i < end; i = i + 1 {
+    let v = items[i]
+    if !v.is_nan() {
+      self.update_internal(v)
+      self.sv_valid = false
+    }
+  }
+}
+
+///|
 /// Updates the sketch with `item` repeated `weight` times (`weight >= 1`). `NaN` values are ignored.
 pub fn KllFloatsSketch::update_weighted(
   self : KllFloatsSketch,

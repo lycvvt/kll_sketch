@@ -441,3 +441,47 @@ test "weighted updates, reset, helper functions, and summary" {
   let k_pmf_est = @kll_sketch.get_k_from_epsilon(pmf_eps, true)
   assert_eq(k_pmf_est, 200)
 }
+
+///|
+test "batch vector update_all and update_slice for all sketch types" {
+  let dsk = @kll_sketch.KllDoublesSketch::new(k=100)
+  let d_arr = Array::makei(2000, fn(i) { i.to_double() })
+  dsk.update_all(d_arr)
+  assert_eq(dsk.get_n(), 2000L)
+  assert_eq(dsk.get_min_item(), 0.0)
+  assert_eq(dsk.get_max_item(), 1999.0)
+  let eps = dsk.get_normalized_rank_error(false)
+  assert_true((dsk.get_rank(1000.0) - 0.5).abs() <= eps)
+
+  // Slice with NaNs uses fallback path and ignores NaNs
+  let d_nan = @kll_sketch.KllDoublesSketch::new(k=20)
+  d_nan.update_slice(
+    [1.0, @double.not_a_number, 2.0, 3.0, @double.not_a_number],
+    1,
+    3,
+  )
+  assert_eq(d_nan.get_n(), 2L)
+  assert_eq(d_nan.get_min_item(), 2.0)
+  assert_eq(d_nan.get_max_item(), 3.0)
+  // Out-of-bounds slice raises InvalidArgument
+  assert_true(
+    capture_err(() => d_nan.update_slice([1.0, 2.0], 1, 5))
+    is Some(@kll_sketch.KllError::InvalidArgument(_)),
+  )
+
+  let fsk = @kll_sketch.KllFloatsSketch::new(k=100)
+  let f_arr = Array::makei(1500, fn(i) { Float::from_int(i) })
+  fsk.update_all(f_arr)
+  assert_eq(fsk.get_n(), 1500L)
+  assert_eq(fsk.get_min_item(), (0.0 : Float))
+  assert_eq(fsk.get_max_item(), (1499.0 : Float))
+
+  let lsk = @kll_sketch.KllLongsSketch::new(k=100)
+  let l_arr = Array::makei(1500, fn(i) { i.to_int64() })
+  lsk.update_all(l_arr)
+  assert_eq(lsk.get_n(), 1500L)
+  assert_eq(lsk.get_min_item(), 0L)
+  assert_eq(lsk.get_max_item(), 1499L)
+  lsk.update_slice(l_arr, 0, 0)
+  assert_eq(lsk.get_n(), 1500L)
+}
