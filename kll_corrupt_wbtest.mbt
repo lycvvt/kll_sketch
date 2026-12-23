@@ -497,3 +497,93 @@ test "rejects invalid query arguments: out-of-range rank, NaN, and unsorted spli
     is Some(KllError::CountOverflow(_)),
   )
 }
+
+///|
+test "rejects corrupt minK, NaN payloads, inverted min/max, and merge overflow" {
+  // 1. Corrupt minK (< 8 or > k)
+  let dsk = KllDoublesSketch::new(k=100)
+  for i = 1; i <= 50; i = i + 1 {
+    dsk.update(i.to_double())
+  }
+  let db = dsk.to_bytes()
+  for bad_min_k in [0, 7, 101, 200] {
+    let buf = bytes_to_mut_array(db)
+    mut_patch_u16_le(buf, 16, bad_min_k)
+    assert_true(
+      wb_capture_err(() => KllDoublesSketch::from_bytes(Bytes::from_array(buf)))
+      is Some(KllError::CorruptImage(_)),
+    )
+  }
+
+  // 2. NaN in single-item double & float images
+  let single_d = KllDoublesSketch::new()
+  single_d.update(1.0)
+  let sd_nan = bytes_to_mut_array(single_d.to_bytes())
+  mut_patch_i64_le(sd_nan, 8, 0x7FF8000000000000L)
+  assert_true(
+    wb_capture_err(() => KllDoublesSketch::from_bytes(Bytes::from_array(sd_nan)))
+    is Some(KllError::CorruptImage(_)),
+  )
+
+  let single_f = KllFloatsSketch::new()
+  single_f.update((1.0 : Float))
+  let sf_nan = bytes_to_mut_array(single_f.to_bytes())
+  mut_patch_i32_le(sf_nan, 8, 0x7FC00000)
+  assert_true(
+    wb_capture_err(() => KllFloatsSketch::from_bytes(Bytes::from_array(sf_nan)))
+    is Some(KllError::CorruptImage(_)),
+  )
+
+  // 3. NaN in compact full minItem, maxItem, and retained item (doubles)
+  for nan_offset in [24, 32, 40] {
+    let buf = bytes_to_mut_array(db)
+    mut_patch_i64_le(buf, nan_offset, 0x7FF8000000000000L)
+    assert_true(
+      wb_capture_err(() => KllDoublesSketch::from_bytes(Bytes::from_array(buf)))
+      is Some(KllError::CorruptImage(_)),
+    )
+  }
+
+  // 4. Inverted minItem > maxItem for doubles and longs
+  let d_inv = bytes_to_mut_array(db)
+  for i = 0; i < 8; i = i + 1 {
+    let tmp = d_inv[24 + i]
+    d_inv[24 + i] = d_inv[32 + i]
+    d_inv[32 + i] = tmp
+  }
+  assert_true(
+    wb_capture_err(() => KllDoublesSketch::from_bytes(Bytes::from_array(d_inv)))
+    is Some(KllError::CorruptImage(_)),
+  )
+
+  let lsk = KllLongsSketch::new(k=100)
+  for i = 1; i <= 50; i = i + 1 {
+    lsk.update(i.to_int64())
+  }
+  let l_inv = bytes_to_mut_array(lsk.to_bytes())
+  for i = 0; i < 8; i = i + 1 {
+    let tmp = l_inv[24 + i]
+    l_inv[24 + i] = l_inv[32 + i]
+    l_inv[32 + i] = tmp
+  }
+  assert_true(
+    wb_capture_err(() => KllLongsSketch::from_bytes(Bytes::from_array(l_inv)))
+    is Some(KllError::CorruptImage(_)),
+  )
+
+  // 5. Merge count overflow detection
+  let big1 = KllLongsSketch::new(k=20)
+  let big2 = KllLongsSketch::new(k=20)
+  let half_plus = (1L << 60) + 1L
+  big1.update_weighted(1L, half_plus)
+  big1.update_weighted(2L, 1L << 60)
+  big1.update_weighted(3L, 1L << 60)
+  big1.update_weighted(4L, 1L << 60)
+  big2.update_weighted(5L, 1L << 60)
+  big2.update_weighted(6L, 1L << 60)
+  big2.update_weighted(7L, 1L << 60)
+  big2.update_weighted(8L, 1L << 60)
+  assert_true(
+    wb_capture_err(() => big1.merge(big2)) is Some(KllError::CountOverflow(_)),
+  )
+}

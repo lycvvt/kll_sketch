@@ -269,8 +269,10 @@ fn validate_compact_image(
       let min_k = read_u16_le(bytes, 16)
       let num_levels = read_u8(bytes, 18)
 
-      if min_k < MIN_K || min_k > MAX_K {
-        raise KllError::CorruptImage("Invalid minK in preamble: \{min_k}")
+      if min_k < MIN_K || min_k > k {
+        raise KllError::CorruptImage(
+          "Invalid minK in preamble: \{min_k} (must be in [\{MIN_K}, \{k}])",
+        )
       }
       if num_levels < 1 || num_levels > MAX_NUM_LEVELS {
         raise KllError::CorruptImage(
