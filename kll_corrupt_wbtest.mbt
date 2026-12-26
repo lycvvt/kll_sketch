@@ -587,3 +587,92 @@ test "rejects corrupt minK, NaN payloads, inverted min/max, and merge overflow" 
     wb_capture_err(() => big1.merge(big2)) is Some(KllError::CountOverflow(_)),
   )
 }
+
+///|
+test "regression: update_slice Int32 overflow, CompactFull item bounds, and max_serialized_size_bytes overflow" {
+  // 1. update_slice Int32 overflow (offset = INT32_MAX, length = 1 and vice versa)
+  let dsk = KllDoublesSketch::new()
+  let fsk = KllFloatsSketch::new()
+  let lsk = KllLongsSketch::new()
+  assert_true(
+    wb_capture_err(() => dsk.update_slice([1.0, 2.0], 2147483647, 1))
+    is Some(KllError::InvalidArgument(_)),
+  )
+  assert_true(
+    wb_capture_err(() => dsk.update_slice([1.0, 2.0], 1, 2147483647))
+    is Some(KllError::InvalidArgument(_)),
+  )
+  assert_true(
+    wb_capture_err(() => fsk.update_slice([(1.0 : Float)], 2147483647, 1))
+    is Some(KllError::InvalidArgument(_)),
+  )
+  assert_true(
+    wb_capture_err(() => lsk.update_slice([1L], 2147483647, 1))
+    is Some(KllError::InvalidArgument(_)),
+  )
+
+  // 2. CompactFull retained item outside [min_item, max_item]
+  let d2 = KllDoublesSketch::new(k=100)
+  let f2 = KllFloatsSketch::new(k=100)
+  let l2 = KllLongsSketch::new(k=100)
+  for i = 10; i <= 20; i = i + 1 {
+    d2.update(i.to_double())
+    f2.update(Float::from_int(i))
+    l2.update(i.to_int64())
+  }
+  // Doubles: header(20) + levels(4) + min(8) + max(8) = 40 -> first retained item at 40
+  let d_low = bytes_to_mut_array(d2.to_bytes())
+  mut_patch_i64_le(d_low, 40, 5.0.reinterpret_as_int64())
+  assert_true(
+    wb_capture_err(() => KllDoublesSketch::from_bytes(Bytes::from_array(d_low)))
+    is Some(KllError::CorruptImage(_)),
+  )
+  let d_high = bytes_to_mut_array(d2.to_bytes())
+  mut_patch_i64_le(d_high, 40, 25.0.reinterpret_as_int64())
+  assert_true(
+    wb_capture_err(() => KllDoublesSketch::from_bytes(Bytes::from_array(d_high)))
+    is Some(KllError::CorruptImage(_)),
+  )
+
+  // Floats: header(20) + levels(4) + min(4) + max(4) = 32 -> first retained item at 32
+  let f_low = bytes_to_mut_array(f2.to_bytes())
+  mut_patch_i32_le(f_low, 32, (5.0 : Float).reinterpret_as_int())
+  assert_true(
+    wb_capture_err(() => KllFloatsSketch::from_bytes(Bytes::from_array(f_low)))
+    is Some(KllError::CorruptImage(_)),
+  )
+
+  // Longs: first retained item at 40
+  let l_high = bytes_to_mut_array(l2.to_bytes())
+  mut_patch_i64_le(l_high, 40, 999L)
+  assert_true(
+    wb_capture_err(() => KllLongsSketch::from_bytes(Bytes::from_array(l_high)))
+    is Some(KllError::CorruptImage(_)),
+  )
+
+  // CompactFull with n == 1 but min_item != max_item
+  let hist_d = Bytes::from_array([
+    b'\x05', b'\x01', b'\x0F', b'\x00', b'\xC8', b'\x00', b'\x08', b'\x00', b'\x01',
+    b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\xC8', b'\x00',
+    b'\x01', b'\x00', b'\xC7', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+    b'\x00', b'\x00', b'\x00', b'\xF0', b'\x3F', b'\x00', b'\x00', b'\x00', b'\x00',
+    b'\x00', b'\x00', b'\x00', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+    b'\x00', b'\xF0', b'\x3F',
+  ])
+  assert_true(
+    wb_capture_err(() => KllDoublesSketch::from_bytes(hist_d))
+    is Some(KllError::CorruptImage(_)),
+  )
+
+  // 3. max_serialized_size_bytes does not overflow Int64 shift at extreme k and n
+  let max_65535 = KllDoublesSketch::max_serialized_size_bytes(
+    65535,
+    @int64.MAX_VALUE,
+  )
+  let max_200 = KllDoublesSketch::max_serialized_size_bytes(
+    200,
+    @int64.MAX_VALUE,
+  )
+  assert_true(max_200 > 0 && max_200 < 20000)
+  assert_true(max_65535 > max_200 && max_65535 < 2000000)
+}

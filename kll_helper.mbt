@@ -371,10 +371,25 @@ fn max_compact_serialized_size_bytes(
     num_levels = num_levels + 1
     let mut cum_items = 0
     let mut cum_n = 0L
+    let mut saturated = false
     for lvl = 0; lvl < num_levels; lvl = lvl + 1 {
       let items = level_capacity(k, num_levels, lvl, DEFAULT_M)
       cum_items = cum_items + items
-      cum_n = cum_n + (items.to_int64() << lvl)
+      if !saturated {
+        let items64 = items.to_int64()
+        if lvl >= 63 || items64 > @int64.MAX_VALUE >> lvl {
+          cum_n = @int64.MAX_VALUE
+          saturated = true
+        } else {
+          let add = items64 << lvl
+          if add > @int64.MAX_VALUE - cum_n {
+            cum_n = @int64.MAX_VALUE
+            saturated = true
+          } else {
+            cum_n = cum_n + add
+          }
+        }
+      }
     }
     max_items = cum_items
     max_n = cum_n

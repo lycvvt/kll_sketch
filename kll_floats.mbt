@@ -115,6 +115,11 @@ pub fn KllFloatsSketch::from_bytes(
           "Compact full float sketch has minItem (\{min_item}) > maxItem (\{max_item})",
         )
       }
+      if info.n == 1L && min_item != max_item {
+        raise KllError::CorruptImage(
+          "Compact full float sketch with n=1 must have minItem == maxItem",
+        )
+      }
       let capacity = info.levels[info.num_levels]
       let free_space = info.levels[0]
       let retained = capacity - free_space
@@ -124,6 +129,11 @@ pub fn KllFloatsSketch::from_bytes(
         if v.is_nan() {
           raise KllError::CorruptImage(
             "Compact full float sketch contains NaN item",
+          )
+        }
+        if v < min_item || v > max_item {
+          raise KllError::CorruptImage(
+            "Compact full float sketch item (\{v}) outside [minItem, maxItem] ([\{min_item}, \{max_item}])",
           )
         }
         items[free_space + i] = v
@@ -247,7 +257,7 @@ pub fn KllFloatsSketch::update_slice(
   offset : Int32,
   length : Int32,
 ) -> Unit raise KllError {
-  if offset < 0 || length < 0 || offset + length > items.length() {
+  if offset < 0 || length < 0 || offset > items.length() - length {
     raise KllError::InvalidArgument(
       "Invalid slice bounds: offset=\{offset}, length=\{length}, array_len=\{items.length()}",
     )

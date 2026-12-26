@@ -105,12 +105,23 @@ pub fn KllLongsSketch::from_bytes(
           "Compact full long sketch has minItem (\{min_item}) > maxItem (\{max_item})",
         )
       }
+      if info.n == 1L && min_item != max_item {
+        raise KllError::CorruptImage(
+          "Compact full long sketch with n=1 must have minItem == maxItem",
+        )
+      }
       let capacity = info.levels[info.num_levels]
       let free_space = info.levels[0]
       let retained = capacity - free_space
       let items = Array::make(capacity, 0L)
       for i = 0; i < retained; i = i + 1 {
-        items[free_space + i] = read_i64_le(bytes, offset)
+        let v = read_i64_le(bytes, offset)
+        if v < min_item || v > max_item {
+          raise KllError::CorruptImage(
+            "Compact full long sketch item (\{v}) outside [minItem, maxItem] ([\{min_item}, \{max_item}])",
+          )
+        }
+        items[free_space + i] = v
         offset = offset + 8
       }
       {
@@ -227,7 +238,7 @@ pub fn KllLongsSketch::update_slice(
   offset : Int32,
   length : Int32,
 ) -> Unit raise KllError {
-  if offset < 0 || length < 0 || offset + length > items.length() {
+  if offset < 0 || length < 0 || offset > items.length() - length {
     raise KllError::InvalidArgument(
       "Invalid slice bounds: offset=\{offset}, length=\{length}, array_len=\{items.length()}",
     )
