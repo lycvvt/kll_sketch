@@ -263,8 +263,14 @@ pub fn evenly_spaced_doubles(
       "num_points must be >= 2, got \{num_points}",
     )
   }
-  if value1.is_nan() || value2.is_nan() {
-    raise KllError::InvalidArgument("Endpoint values must not be NaN")
+  if value1.is_nan() ||
+    value2.is_nan() ||
+    value1.is_inf() ||
+    value2.is_inf() ||
+    !(value1 < value2) {
+    raise KllError::InvalidArgument(
+      "Endpoints must be finite with value1 < value2",
+    )
   }
   let out = Array::make(num_points, 0.0)
   out[0] = value1
@@ -291,8 +297,14 @@ pub fn evenly_spaced_floats(
       "num_points must be >= 2, got \{num_points}",
     )
   }
-  if value1.is_nan() || value2.is_nan() {
-    raise KllError::InvalidArgument("Endpoint values must not be NaN")
+  if value1.is_nan() ||
+    value2.is_nan() ||
+    value1.is_inf() ||
+    value2.is_inf() ||
+    !(value1 < value2) {
+    raise KllError::InvalidArgument(
+      "Endpoints must be finite with value1 < value2",
+    )
   }
   let out = Array::make(num_points, (0.0 : Float))
   out[0] = value1
@@ -319,8 +331,16 @@ pub fn evenly_log_spaced(
       "num_points must be >= 2, got \{num_points}",
     )
   }
-  if value1.is_nan() || value2.is_nan() || value1 <= 0.0 || value2 <= 0.0 {
-    raise KllError::InvalidArgument("value1 and value2 must be > 0 and not NaN")
+  if value1.is_nan() ||
+    value2.is_nan() ||
+    value1.is_inf() ||
+    value2.is_inf() ||
+    value1 <= 0.0 ||
+    value2 <= 0.0 ||
+    !(value1 < value2) {
+    raise KllError::InvalidArgument(
+      "Endpoints must be positive finite values with value1 < value2",
+    )
   }
   let log1 = @math.ln(value1)
   let log2 = @math.ln(value2)
@@ -401,8 +421,13 @@ fn max_compact_serialized_size_bytes(
 }
 
 ///|
-/// Returns the approximate `k` parameter needed to achieve the target normalized rank error `epsilon`.
-pub fn get_k_from_epsilon(epsilon : Double, pmf : Bool) -> Int32 {
+/// Returns the approximate `k` parameter needed to achieve the target normalized rank error `epsilon` in `(0.0, 1.0)`.
+pub fn get_k_from_epsilon(epsilon : Double, pmf : Bool) -> Int32 raise KllError {
+  if epsilon.is_nan() || epsilon <= 0.0 || epsilon >= 1.0 {
+    raise KllError::InvalidArgument(
+      "epsilon must be strictly in (0.0, 1.0), got \{epsilon}",
+    )
+  }
   let eps = if epsilon < MIN_EPS { MIN_EPS } else { epsilon }
   let kdbl = if pmf {
     @math.exp(@math.ln(PMF_COEF / eps) / PMF_EXP)

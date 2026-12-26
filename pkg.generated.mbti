@@ -22,7 +22,7 @@ pub fn evenly_spaced_doubles(Double, Double, Int32) -> Array[Double] raise KllEr
 
 pub fn evenly_spaced_floats(Float, Float, Int32) -> Array[Float] raise KllError
 
-pub fn get_k_from_epsilon(Double, Bool) -> Int32
+pub fn get_k_from_epsilon(Double, Bool) -> Int32 raise KllError
 
 pub fn get_normalized_rank_error(Int32, Bool) -> Double
 

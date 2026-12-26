@@ -676,3 +676,72 @@ test "regression: update_slice Int32 overflow, CompactFull item bounds, and max_
   assert_true(max_200 > 0 && max_200 < 20000)
   assert_true(max_65535 > max_200 && max_65535 < 2000000)
 }
+
+///|
+test "strict validation for get_k_from_epsilon, evenly_spaced_*, and preamble flags" {
+  // get_k_from_epsilon rejects NaN, <= 0, >= 1
+  for bad_eps in [@double.not_a_number, -0.1, 0.0, 1.0, 2.0] {
+    assert_true(
+      wb_capture_err(() => get_k_from_epsilon(bad_eps, false))
+      is Some(KllError::InvalidArgument(_)),
+    )
+  }
+
+  // evenly_spaced_* rejects +/-Infinity, equal endpoints, and reverse ranges
+  let pos_inf = 1.0 / 0.0
+  let neg_inf = -1.0 / 0.0
+  assert_true(
+    wb_capture_err(() => evenly_spaced_doubles(0.0, pos_inf, 3))
+    is Some(KllError::InvalidArgument(_)),
+  )
+  assert_true(
+    wb_capture_err(() => evenly_spaced_doubles(neg_inf, 1.0, 3))
+    is Some(KllError::InvalidArgument(_)),
+  )
+  assert_true(
+    wb_capture_err(() => evenly_spaced_doubles(5.0, 5.0, 3))
+    is Some(KllError::InvalidArgument(_)),
+  )
+  assert_true(
+    wb_capture_err(() => evenly_spaced_doubles(10.0, 1.0, 3))
+    is Some(KllError::InvalidArgument(_)),
+  )
+  assert_true(
+    wb_capture_err(() => evenly_spaced_floats((10.0 : Float), (1.0 : Float), 3))
+    is Some(KllError::InvalidArgument(_)),
+  )
+  assert_true(
+    wb_capture_err(() => {
+      evenly_spaced_floats((0.0 : Float), Float::from_double(pos_inf), 3)
+    })
+    is Some(KllError::InvalidArgument(_)),
+  )
+  assert_true(
+    wb_capture_err(() => evenly_log_spaced(10.0, 1.0, 3))
+    is Some(KllError::InvalidArgument(_)),
+  )
+  assert_true(
+    wb_capture_err(() => evenly_log_spaced(1.0, pos_inf, 3))
+    is Some(KllError::InvalidArgument(_)),
+  )
+
+  // Unknown reserved high flag bits rejected
+  let empty = KllDoublesSketch::new().to_bytes()
+  for bad_bit in [0x08, 0x10, 0x80] {
+    let buf = bytes_to_mut_array(empty)
+    buf[3] = (buf[3].to_int() | bad_bit).to_byte()
+    assert_all_types_reject_corrupt(Bytes::from_array(buf))
+  }
+
+  // CompactSingle without SINGLE_ITEM flag rejected
+  let single = KllDoublesSketch::new()
+  single.update(1.0)
+  let s_no_flag = bytes_to_mut_array(single.to_bytes())
+  s_no_flag[3] = b'\x00'
+  assert_true(
+    wb_capture_err(() => {
+      KllDoublesSketch::from_bytes(Bytes::from_array(s_no_flag))
+    })
+    is Some(KllError::CorruptImage(_)),
+  )
+}

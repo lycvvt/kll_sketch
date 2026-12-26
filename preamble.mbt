@@ -197,6 +197,11 @@ fn validate_compact_image(
   check_m(m)
   check_k(k)
 
+  if (flags & 0xF8) != 0 {
+    raise KllError::CorruptImage(
+      "Invalid reserved flag bits set in preamble: flags=\{flags}",
+    )
+  }
   let empty_flag = (flags & EMPTY_BIT_MASK) != 0
   let level0_sorted_flag = (flags & LEVEL_ZERO_SORTED_BIT_MASK) != 0
   let single_item_flag = (flags & SINGLE_ITEM_BIT_MASK) != 0
@@ -234,6 +239,11 @@ fn validate_compact_image(
       if empty_flag {
         raise KllError::CorruptImage(
           "Compact single-item sketch must not have EMPTY flag set",
+        )
+      }
+      if !single_item_flag {
+        raise KllError::CorruptImage(
+          "Compact single-item sketch must have SINGLE_ITEM flag set",
         )
       }
       let expected_len = DATA_START_SINGLE_ITEM + item_bytes
