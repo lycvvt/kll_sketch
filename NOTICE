@@ -1,13 +1,30 @@
 lycvvt/kll_sketch
 Copyright 2026 lycvvt
 
-This project independently implements the KLL Quantiles Sketch algorithm and
-compact binary serialization format in pure MoonBit, referencing:
+This project is an independent pure MoonBit implementation of the KLL
+Quantiles Sketch algorithm and compact binary serialization format,
+referencing Apache DataSketches Java (https://github.com/apache/datasketches-java)
+under the Apache License, Version 2.0.
 
-- Apache DataSketches Java (https://github.com/apache/datasketches-java)
-  Copyright 2015-2026 The Apache Software Foundation
-  Licensed under the Apache License, Version 2.0.
-
-The historical binary compatibility fixtures in `testdata/`
+The binary compatibility fixtures in `testdata/`
 (`kll_sketch_double_one_item_v1.sk` and `kll_sketch_float_one_item_v1.sk`)
-are included from Apache DataSketches under the Apache-2.0 License.
+and the embedded cross-language test vectors in `kll_interop_test.mbt` are
+derived from Apache DataSketches Java under the Apache License, Version 2.0.
+
+The following is the verbatim NOTICE from Apache DataSketches Java, retained
+in accordance with Section 4(d) of the Apache License, Version 2.0:
+
+================================================================================
+Apache DataSketches Java
+Copyright 2019-2026 The Apache Software Foundation
+
+Copyright 2015-2018 Yahoo Inc.
+Copyright 2019-2020 Verizon Media
+Copyright 2021-2025 Yahoo Inc.
+
+This product includes software developed at
+The Apache Software Foundation (http://www.apache.org/).
+
+Prior to moving to ASF, the software for this project was developed at
+Yahoo Inc. (https://developer.yahoo.com).
+================================================================================

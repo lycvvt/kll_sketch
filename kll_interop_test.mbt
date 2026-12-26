@@ -1,4 +1,10 @@
-// Auto-generated cross-language test vectors from Apache DataSketches Java 9.1.0
+// Cross-language binary compatibility test vectors derived from:
+// Apache DataSketches Java (https://github.com/apache/datasketches-java)
+// Copyright 2019-2026 The Apache Software Foundation
+// Copyright 2015-2018 Yahoo Inc. / 2019-2020 Verizon Media / 2021-2025 Yahoo Inc.
+// Licensed under the Apache License, Version 2.0 (see LICENSE and NOTICE).
+// Generated using org.apache.datasketches:datasketches-java:9.1.0 and historical
+// C++ v1 fixtures (`kll_sketch_double_one_item_v1.sk`, `kll_sketch_float_one_item_v1.sk`).
 
 ///|
 test "interop: historical C++ v1 single-item fixtures" {
