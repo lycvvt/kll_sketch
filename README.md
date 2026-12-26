@@ -64,7 +64,7 @@ Requires MoonBit compiler `>= 1.0.0-rc1`.
 ```bash
 # Format check & strict type check
 moon fmt --check
-moon check --deny-warn
+moon check --deny-warn --target all
 
 # Build library and examples
 moon build
