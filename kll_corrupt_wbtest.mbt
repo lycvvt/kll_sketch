@@ -745,3 +745,90 @@ test "strict validation for get_k_from_epsilon, evenly_spaced_*, and preamble fl
     is Some(KllError::CorruptImage(_)),
   )
 }
+
+///|
+test "regression: quantile bound rank validation and unsorted CompactFull level rejection" {
+  let dsk = KllDoublesSketch::new(k=200)
+  let fsk = KllFloatsSketch::new(k=200)
+  let lsk = KllLongsSketch::new(k=200)
+  for i = 1; i <= 500; i = i + 1 {
+    dsk.update(i.to_double())
+    fsk.update(Float::from_int(i))
+    lsk.update(i.to_int64())
+  }
+
+  // Out-of-range rank must be rejected by get_quantile_lower_bound / get_quantile_upper_bound
+  for bad_r in [-0.005, 1.005, @double.not_a_number] {
+    assert_true(
+      wb_capture_err(() => dsk.get_quantile_lower_bound(bad_r))
+      is Some(KllError::InvalidRank(_)),
+    )
+    assert_true(
+      wb_capture_err(() => dsk.get_quantile_upper_bound(bad_r))
+      is Some(KllError::InvalidRank(_)),
+    )
+    assert_true(
+      wb_capture_err(() => fsk.get_quantile_lower_bound(bad_r))
+      is Some(KllError::InvalidRank(_)),
+    )
+    assert_true(
+      wb_capture_err(() => fsk.get_quantile_upper_bound(bad_r))
+      is Some(KllError::InvalidRank(_)),
+    )
+    assert_true(
+      wb_capture_err(() => lsk.get_quantile_lower_bound(bad_r))
+      is Some(KllError::InvalidRank(_)),
+    )
+    assert_true(
+      wb_capture_err(() => lsk.get_quantile_upper_bound(bad_r))
+      is Some(KllError::InvalidRank(_)),
+    )
+  }
+
+  // get_rank_lower_bound / get_rank_upper_bound stay clamped within [0.0, 1.0]
+  assert_eq(dsk.get_rank_lower_bound(1.5), 1.0)
+  assert_eq(dsk.get_rank_upper_bound(-0.5), 0.0)
+  assert_eq(fsk.get_rank_lower_bound(1.5), 1.0)
+  assert_eq(lsk.get_rank_upper_bound(-0.5), 0.0)
+
+  // Unsorted level 0 marked LEVEL_ZERO_SORTED=true must be rejected
+  let small_d = KllDoublesSketch::new(k=20)
+  small_d.update(10.0)
+  small_d.update(1.0)
+  // Force sorted flag on unsorted level-0 bytes (items stored in reverse push order: [1.0, 10.0] or swap)
+  let b_unsorted = bytes_to_mut_array(small_d.to_bytes())
+  // Ensure first item > second item at offsets 40 and 48, and set LEVEL_ZERO_SORTED bit (2)
+  mut_patch_i64_le(b_unsorted, 40, 10.0.reinterpret_as_int64())
+  mut_patch_i64_le(b_unsorted, 48, 1.0.reinterpret_as_int64())
+  b_unsorted[3] = (b_unsorted[3].to_int() | 2).to_byte()
+  assert_true(
+    wb_capture_err(() => {
+      KllDoublesSketch::from_bytes(Bytes::from_array(b_unsorted))
+    })
+    is Some(KllError::CorruptImage(_)),
+  )
+
+  // Unsorted level >= 1 must be rejected
+  let db = bytes_to_mut_array(dsk.to_bytes())
+  // dsk has n=500, k=200 -> 2 levels (level 0 and level 1).
+  // levels array at offset 20..27 (8 bytes), min/max at 28..43 (16 bytes), items start at 44.
+  let lvl0 = db[20].to_int() |
+    (db[21].to_int() << 8) |
+    (db[22].to_int() << 16) |
+    (db[23].to_int() << 24)
+  let lvl1 = db[24].to_int() |
+    (db[25].to_int() << 8) |
+    (db[26].to_int() << 16) |
+    (db[27].to_int() << 24)
+  let lvl1_offset = 44 + (lvl1 - lvl0) * 8
+  // Swap first two elements of level 1 (which are strictly increasing)
+  for i = 0; i < 8; i = i + 1 {
+    let tmp = db[lvl1_offset + i]
+    db[lvl1_offset + i] = db[lvl1_offset + 8 + i]
+    db[lvl1_offset + 8 + i] = tmp
+  }
+  assert_true(
+    wb_capture_err(() => KllDoublesSketch::from_bytes(Bytes::from_array(db)))
+    is Some(KllError::CorruptImage(_)),
+  )
+}

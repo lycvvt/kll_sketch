@@ -124,6 +124,18 @@ pub fn KllLongsSketch::from_bytes(
         items[free_space + i] = v
         offset = offset + 8
       }
+      let check_start_lvl = if info.is_level_zero_sorted { 0 } else { 1 }
+      for lvl = check_start_lvl; lvl < info.num_levels; lvl = lvl + 1 {
+        let beg = info.levels[lvl]
+        let end = info.levels[lvl + 1]
+        for i = beg + 1; i < end; i = i + 1 {
+          if items[i] < items[i - 1] {
+            raise KllError::CorruptImage(
+              "Compact full long sketch level \{lvl} is not sorted",
+            )
+          }
+        }
+      }
       {
         k: info.k,
         m: info.m,
@@ -703,6 +715,8 @@ pub fn KllLongsSketch::get_rank_lower_bound(
   let bound = rank - self.get_normalized_rank_error(false)
   if bound < 0.0 {
     0.0
+  } else if bound > 1.0 {
+    1.0
   } else {
     bound
   }
@@ -714,7 +728,9 @@ pub fn KllLongsSketch::get_rank_upper_bound(
   rank : Double,
 ) -> Double {
   let bound = rank + self.get_normalized_rank_error(false)
-  if bound > 1.0 {
+  if bound < 0.0 {
+    0.0
+  } else if bound > 1.0 {
     1.0
   } else {
     bound
@@ -726,6 +742,7 @@ pub fn KllLongsSketch::get_quantile_lower_bound(
   self : KllLongsSketch,
   rank : Double,
 ) -> Int64 raise KllError {
+  check_normalized_rank(rank)
   self.get_quantile(self.get_rank_lower_bound(rank))
 }
 
@@ -734,6 +751,7 @@ pub fn KllLongsSketch::get_quantile_upper_bound(
   self : KllLongsSketch,
   rank : Double,
 ) -> Int64 raise KllError {
+  check_normalized_rank(rank)
   self.get_quantile(self.get_rank_upper_bound(rank))
 }
 
