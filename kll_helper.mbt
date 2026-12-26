@@ -91,11 +91,13 @@ fn int_cap_aux_aux(k : Int64, depth : Int32) -> Int64 {
 fn int_cap_aux(k : Int32, depth : Int32) -> Int64 {
   if depth <= 30 {
     int_cap_aux_aux(k.to_int64(), depth)
-  } else {
+  } else if depth <= 60 {
     let half = depth / 2
     let rest = depth - half
     let tmp = int_cap_aux_aux(k.to_int64(), half)
     int_cap_aux_aux(tmp, rest)
+  } else {
+    0L
   }
 }
 
