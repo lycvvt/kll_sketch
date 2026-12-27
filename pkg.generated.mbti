@@ -163,6 +163,61 @@ pub fn KllFloatsSketch::update_slice(Self, Array[Float], Int32, Int32) -> Unit r
 pub fn KllFloatsSketch::update_weighted(Self, Float, Int64) -> Unit raise KllError
 pub impl Show for KllFloatsSketch
 
+pub struct KllItemsSketch[T] {
+  k : Int32
+  m : Int32
+  mut n : Int64
+  mut min_k : Int32
+  mut is_level_zero_sorted : Bool
+  mut min_item : T?
+  mut max_item : T?
+  mut levels : Array[Int32]
+  mut items : Array[T]
+  mut rng_state : UInt64
+  mut sv_valid : Bool
+  mut sv_quantiles : Array[T]
+  mut sv_cum_weights : Array[Int64]
+}
+pub fn[T] KllItemsSketch::copy(Self[T]) -> Self[T]
+pub fn[T : Compare] KllItemsSketch::down_sample(Self[T], Int32) -> Self[T] raise KllError
+pub fn[T : Compare] KllItemsSketch::get_cdf(Self[T], Array[T], criteria? : SearchCriteria) -> Array[Double] raise KllError
+pub fn[T] KllItemsSketch::get_k(Self[T]) -> Int32
+pub fn[T] KllItemsSketch::get_m(Self[T]) -> Int32
+pub fn[T] KllItemsSketch::get_max_item(Self[T]) -> T raise KllError
+pub fn[T : Compare] KllItemsSketch::get_median(Self[T], criteria? : SearchCriteria) -> T raise KllError
+pub fn[T] KllItemsSketch::get_min_item(Self[T]) -> T raise KllError
+pub fn[T] KllItemsSketch::get_min_k(Self[T]) -> Int32
+pub fn[T] KllItemsSketch::get_n(Self[T]) -> Int64
+pub fn[T] KllItemsSketch::get_normalized_rank_error(Self[T], Bool) -> Double
+pub fn[T] KllItemsSketch::get_num_levels(Self[T]) -> Int32
+pub fn[T] KllItemsSketch::get_num_retained(Self[T]) -> Int32
+pub fn[T : Compare] KllItemsSketch::get_partition_boundaries(Self[T], Int32, criteria? : SearchCriteria) -> PartitionBoundaries[T] raise KllError
+pub fn[T : Compare] KllItemsSketch::get_percentile(Self[T], Double, criteria? : SearchCriteria) -> T raise KllError
+pub fn[T : Compare] KllItemsSketch::get_pmf(Self[T], Array[T], criteria? : SearchCriteria) -> Array[Double] raise KllError
+pub fn[T : Compare] KllItemsSketch::get_quantile(Self[T], Double, criteria? : SearchCriteria) -> T raise KllError
+pub fn[T : Compare] KllItemsSketch::get_quantile_lower_bound(Self[T], Double) -> T raise KllError
+pub fn[T : Compare] KllItemsSketch::get_quantile_upper_bound(Self[T], Double) -> T raise KllError
+pub fn[T : Compare] KllItemsSketch::get_quantiles(Self[T], Array[Double], criteria? : SearchCriteria) -> Array[T] raise KllError
+pub fn[T : Compare] KllItemsSketch::get_rank(Self[T], T, criteria? : SearchCriteria) -> Double raise KllError
+pub fn[T] KllItemsSketch::get_rank_lower_bound(Self[T], Double) -> Double
+pub fn[T] KllItemsSketch::get_rank_upper_bound(Self[T], Double) -> Double
+pub fn[T : Compare] KllItemsSketch::get_ranks(Self[T], Array[T], criteria? : SearchCriteria) -> Array[Double] raise KllError
+pub fn[T : Compare] KllItemsSketch::get_sorted_view(Self[T]) -> (Array[T], Array[Int64]) raise KllError
+pub fn[T] KllItemsSketch::is_empty(Self[T]) -> Bool
+pub fn[T] KllItemsSketch::is_estimation_mode(Self[T]) -> Bool
+pub fn[T] KllItemsSketch::is_level_zero_sorted(Self[T]) -> Bool
+pub fn[T] KllItemsSketch::iter_weighted(Self[T]) -> Array[(T, Int64)]
+pub fn[T : Compare] KllItemsSketch::merge(Self[T], Self[T]) -> Unit raise KllError
+pub fn[T : Compare] KllItemsSketch::merge_all(Self[T], Array[Self[T]]) -> Unit raise KllError
+pub fn[T] KllItemsSketch::new(k? : Int32) -> Self[T] raise KllError
+pub fn[T] KllItemsSketch::new_with_seed(k? : Int32, UInt64) -> Self[T] raise KllError
+pub fn[T] KllItemsSketch::reset(Self[T]) -> Unit
+pub fn[T : Show] KllItemsSketch::summary(Self[T], with_levels? : Bool) -> String
+pub fn[T : Compare] KllItemsSketch::update(Self[T], T) -> Unit
+pub fn[T : Compare] KllItemsSketch::update_all(Self[T], Array[T]) -> Unit raise KllError
+pub fn[T : Compare] KllItemsSketch::update_slice(Self[T], Array[T], Int32, Int32) -> Unit raise KllError
+pub fn[T : Compare] KllItemsSketch::update_weighted(Self[T], T, Int64) -> Unit raise KllError
+
 pub struct KllLongsSketch {
   k : Int32
   m : Int32
