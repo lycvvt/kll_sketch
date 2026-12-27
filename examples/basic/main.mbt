@@ -34,6 +34,17 @@ fn main {
     let pmf = sketch.get_pmf(splits)
     println("CDF at [2500, 5000, 7500]: \{format_doubles(cdf)}")
     println("PMF at [2500, 5000, 7500]: \{format_doubles(pmf)}")
+
+    // Generic KllItemsSketch[String] for arbitrary Compare types
+    let str_sketch : @kll.KllItemsSketch[String] = @kll.KllItemsSketch::new(
+      k=200,
+    )
+    for i = 0; i < 1000; i = i + 1 {
+      str_sketch.update("key_" + (1000 + i).to_string())
+    }
+    println(
+      "Items[String] n=\{str_sketch.get_n()}, median=\{str_sketch.get_median()}, p90=\{str_sketch.get_quantile(0.9)}",
+    )
   } catch {
     e => println("Error: \{e}")
   }

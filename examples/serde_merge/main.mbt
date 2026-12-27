@@ -24,15 +24,17 @@ fn main {
       "Merged p50=\{shard_a.get_quantile(0.5)}, rank(5000)=\{shard_a.get_rank(5000L)}",
     )
 
-    // Also demonstrate KllFloatsSketch compact round-trip
+    // Also demonstrate KllFloatsSketch compact & serVer=3 updatable round-trip
     let fsk = @kll.KllFloatsSketch::new(k=128)
     for i = 1; i <= 2000; i = i + 1 {
       fsk.update(Float::from_int(i))
     }
     let f_bytes = fsk.to_bytes()
     let f_rt = @kll.KllFloatsSketch::from_bytes(f_bytes)
+    let f_upd_bytes = fsk.to_updatable_bytes()
+    let f_upd_rt = @kll.KllFloatsSketch::from_bytes(f_upd_bytes)
     println(
-      "Floats round-trip: \{f_bytes.length()} bytes, n=\{f_rt.get_n()}, p50=\{f_rt.get_quantile(0.5)}",
+      "Floats compact: \{f_bytes.length()} bytes (p50=\{f_rt.get_quantile(0.5)}), updatable serVer=3: \{f_upd_bytes.length()} bytes (p50=\{f_upd_rt.get_quantile(0.5)})",
     )
   } catch {
     e => println("Error: \{e}")

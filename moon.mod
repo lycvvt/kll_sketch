@@ -1,6 +1,6 @@
 name = "lycvvt/kll_sketch"
 
-version = "0.1.1"
+version = "0.2.0"
 
 readme = "README.md"
 
@@ -19,4 +19,4 @@ keywords = [
 
 preferred_target = "wasm"
 
-description = "Pure MoonBit implementation of Apache DataSketches KLL Quantiles Sketch (Doubles, Floats, Longs) with cross-language binary format compatibility."
+description = "Pure MoonBit implementation of Apache DataSketches KLL Quantiles Sketch (Doubles, Floats, Longs, and generic Items) with compact & updatable cross-language binary format compatibility."
