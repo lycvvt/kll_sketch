@@ -166,6 +166,7 @@ test "rejects invalid preamble fields, flags conflicts, and unsupported serVer=3
     assert_all_types_reject_corrupt(Bytes::from_array(buf))
   }
 
+  // Truncated serVer = 3 updatable image rejected as CorruptImage
   let upd_buf = FixedArray::make(20, b'\x00')
   upd_buf[0] = b'\x05'
   upd_buf[1] = b'\x03'
@@ -173,18 +174,7 @@ test "rejects invalid preamble fields, flags conflicts, and unsupported serVer=3
   upd_buf[4] = b'\xC8'
   upd_buf[6] = b'\x08'
   let upd_bytes = Bytes::from_array(upd_buf)
-  assert_true(
-    wb_capture_err(() => KllDoublesSketch::from_bytes(upd_bytes))
-    is Some(KllError::UnsupportedFormat(_)),
-  )
-  assert_true(
-    wb_capture_err(() => KllFloatsSketch::from_bytes(upd_bytes))
-    is Some(KllError::UnsupportedFormat(_)),
-  )
-  assert_true(
-    wb_capture_err(() => KllLongsSketch::from_bytes(upd_bytes))
-    is Some(KllError::UnsupportedFormat(_)),
-  )
+  assert_all_types_reject_corrupt(upd_bytes)
 
   let no_empty_flag = bytes_to_mut_array(empty)
   no_empty_flag[3] = b'\x00'
@@ -829,6 +819,99 @@ test "regression: quantile bound rank validation and unsorted CompactFull level 
   }
   assert_true(
     wb_capture_err(() => KllDoublesSketch::from_bytes(Bytes::from_array(db)))
+    is Some(KllError::CorruptImage(_)),
+  )
+}
+
+///|
+test "serVer=3 updatable format round-trip and adversarial corruption checks" {
+  // 1. Empty updatable sketch is valid (mirrors KllCorruptNTest.acceptsEmptyUpdatable)
+  let empty_d = KllDoublesSketch::new(k=20)
+  let empty_f = KllFloatsSketch::new(k=20)
+  let empty_l = KllLongsSketch::new(k=20)
+  assert_eq(
+    KllDoublesSketch::from_bytes(empty_d.to_updatable_bytes()).is_empty(),
+    true,
+  )
+  assert_eq(
+    KllFloatsSketch::from_bytes(empty_f.to_updatable_bytes()).is_empty(),
+    true,
+  )
+  assert_eq(
+    KllLongsSketch::from_bytes(empty_l.to_updatable_bytes()).is_empty(),
+    true,
+  )
+
+  // 2. Non-empty multi-level updatable round-trip for doubles, floats, and longs
+  let dsk = KllDoublesSketch::new(k=200)
+  let fsk = KllFloatsSketch::new(k=200)
+  let lsk = KllLongsSketch::new(k=200)
+  for i = 1; i <= 1000; i = i + 1 {
+    dsk.update(i.to_double())
+    fsk.update(Float::from_int(i))
+    lsk.update(i.to_int64())
+  }
+  let du = dsk.to_updatable_bytes()
+  let fu = fsk.to_updatable_bytes()
+  let lu = lsk.to_updatable_bytes()
+
+  let d_rt = KllDoublesSketch::from_bytes(du)
+  assert_eq(d_rt.get_n(), 1000L)
+  assert_eq(d_rt.get_num_retained(), dsk.get_num_retained())
+  assert_eq(d_rt.get_min_item(), 1.0)
+  assert_eq(d_rt.get_max_item(), 1000.0)
+  assert_eq(d_rt.get_quantile(0.5), dsk.get_quantile(0.5))
+
+  let f_rt = KllFloatsSketch::from_bytes(fu)
+  assert_eq(f_rt.get_n(), 1000L)
+  assert_eq(f_rt.get_quantile(0.5), fsk.get_quantile(0.5))
+
+  let l_rt = KllLongsSketch::from_bytes(lu)
+  assert_eq(l_rt.get_n(), 1000L)
+  assert_eq(l_rt.get_quantile(0.5), lsk.get_quantile(0.5))
+
+  // 3. Updatable tampered capacity (mirrors KllCorruptLevelsTest.checkUpdatableCapacity)
+  let d_cap = bytes_to_mut_array(du)
+  let num_levels = du[18].to_int()
+  let top_lvl_adr = 20 + num_levels * 4
+  let orig_lvl0 = du[20].to_int() |
+    (du[21].to_int() << 8) |
+    (du[22].to_int() << 16) |
+    (du[23].to_int() << 24)
+  let orig_top = du[top_lvl_adr].to_int() |
+    (du[top_lvl_adr + 1].to_int() << 8) |
+    (du[top_lvl_adr + 2].to_int() << 16) |
+    (du[top_lvl_adr + 3].to_int() << 24)
+  mut_patch_i32_le(d_cap, 20, orig_lvl0 + (1 << 20))
+  mut_patch_i32_le(d_cap, top_lvl_adr, orig_top + (1 << 20))
+  assert_true(
+    wb_capture_err(() => KllDoublesSketch::from_bytes(Bytes::from_array(d_cap)))
+    is Some(KllError::CorruptImage(_)),
+  )
+
+  // 4. Updatable large k=65535 and numLevels=61 (mirrors KllCorruptLevelsTest.checkUpdatableLargeKAndNumLevels)
+  let d_big = bytes_to_mut_array(du)
+  mut_patch_u16_le(d_big, 4, 65535)
+  d_big[18] = b'\x3D'
+  assert_true(
+    wb_capture_err(() => KllDoublesSketch::from_bytes(Bytes::from_array(d_big)))
+    is Some(KllError::CorruptImage(_)),
+  )
+
+  // 5. Updatable levels array truncated past end (mirrors checkLevelsArrayPastEnd)
+  let d_trunc_lvls = Bytes::from_array(FixedArray::makei(32, fn(i) { du[i] }))
+  assert_true(
+    wb_capture_err(() => KllDoublesSketch::from_bytes(d_trunc_lvls))
+    is Some(KllError::CorruptImage(_)),
+  )
+
+  // 6. Non-empty updatable image retaining 0 items rejected
+  let d_no_items = bytes_to_mut_array(empty_d.to_updatable_bytes())
+  mut_patch_i64_le(d_no_items, 8, 5L)
+  assert_true(
+    wb_capture_err(() => {
+      KllDoublesSketch::from_bytes(Bytes::from_array(d_no_items))
+    })
     is Some(KllError::CorruptImage(_)),
   )
 }

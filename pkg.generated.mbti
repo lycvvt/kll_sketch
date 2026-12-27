@@ -38,7 +38,6 @@ pub suberror KllError {
   SelfMerge
   CountOverflow(String)
   CorruptImage(String)
-  UnsupportedFormat(String)
 }
 pub impl Show for KllError
 
@@ -97,6 +96,7 @@ pub fn KllDoublesSketch::new_with_seed(k? : Int32, UInt64) -> Self raise KllErro
 pub fn KllDoublesSketch::reset(Self) -> Unit
 pub fn KllDoublesSketch::summary(Self, with_levels? : Bool) -> String
 pub fn KllDoublesSketch::to_bytes(Self) -> Bytes
+pub fn KllDoublesSketch::to_updatable_bytes(Self) -> Bytes
 pub fn KllDoublesSketch::update(Self, Double) -> Unit
 pub fn KllDoublesSketch::update_all(Self, Array[Double]) -> Unit raise KllError
 pub fn KllDoublesSketch::update_slice(Self, Array[Double], Int32, Int32) -> Unit raise KllError
@@ -157,6 +157,7 @@ pub fn KllFloatsSketch::new_with_seed(k? : Int32, UInt64) -> Self raise KllError
 pub fn KllFloatsSketch::reset(Self) -> Unit
 pub fn KllFloatsSketch::summary(Self, with_levels? : Bool) -> String
 pub fn KllFloatsSketch::to_bytes(Self) -> Bytes
+pub fn KllFloatsSketch::to_updatable_bytes(Self) -> Bytes
 pub fn KllFloatsSketch::update(Self, Float) -> Unit
 pub fn KllFloatsSketch::update_all(Self, Array[Float]) -> Unit raise KllError
 pub fn KllFloatsSketch::update_slice(Self, Array[Float], Int32, Int32) -> Unit raise KllError
@@ -272,6 +273,7 @@ pub fn KllLongsSketch::new_with_seed(k? : Int32, UInt64) -> Self raise KllError
 pub fn KllLongsSketch::reset(Self) -> Unit
 pub fn KllLongsSketch::summary(Self, with_levels? : Bool) -> String
 pub fn KllLongsSketch::to_bytes(Self) -> Bytes
+pub fn KllLongsSketch::to_updatable_bytes(Self) -> Bytes
 pub fn KllLongsSketch::update(Self, Int64) -> Unit
 pub fn KllLongsSketch::update_all(Self, Array[Int64]) -> Unit raise KllError
 pub fn KllLongsSketch::update_slice(Self, Array[Int64], Int32, Int32) -> Unit raise KllError

@@ -36,6 +36,7 @@ priv enum SketchStructure {
   CompactEmpty
   CompactSingle
   CompactFull
+  Updatable
 }
 
 ///|
@@ -176,9 +177,7 @@ fn validate_compact_image(
 
   let structure = if pre_ints == PREAMBLE_INTS_FULL &&
     ser_ver == SERIAL_VERSION_UPDATABLE {
-    raise KllError::UnsupportedFormat(
-      "Updatable direct KLL format (serVer=3) is not supported",
-    )
+    SketchStructure::Updatable
   } else if pre_ints == PREAMBLE_INTS_EMPTY_SINGLE &&
     ser_ver == SERIAL_VERSION_EMPTY_FULL {
     SketchStructure::CompactEmpty
@@ -331,6 +330,91 @@ fn validate_compact_image(
       if retained_items == 0 {
         raise KllError::CorruptImage(
           "Invalid compact full sketch: retains 0 items (n=\{n})",
+        )
+      }
+      if !weights_match_n(levels, num_levels, n) {
+        raise KllError::CorruptImage(
+          "Invalid n (\{n}): does not equal total weight of retained items",
+        )
+      }
+
+      {
+        structure,
+        k,
+        m,
+        min_k,
+        n,
+        num_levels,
+        is_level_zero_sorted: level0_sorted_flag,
+        levels,
+        data_offset: levels_end,
+      }
+    }
+    Updatable => {
+      if len < DATA_START_FULL {
+        raise KllError::CorruptImage(
+          "Updatable sketch preamble truncated: expected at least \{DATA_START_FULL} bytes, got \{len}",
+        )
+      }
+      let n = read_i64_le(bytes, 8)
+      let min_k = read_u16_le(bytes, 16)
+      let num_levels = read_u8(bytes, 18)
+
+      if min_k < MIN_K || min_k > k {
+        raise KllError::CorruptImage(
+          "Invalid minK in preamble: \{min_k} (must be in [\{MIN_K}, \{k}])",
+        )
+      }
+      if num_levels < 1 || num_levels > MAX_NUM_LEVELS {
+        raise KllError::CorruptImage(
+          "Invalid numLevels: expected 1..\{MAX_NUM_LEVELS}, got \{num_levels}",
+        )
+      }
+      let levels_end = DATA_START_FULL + (num_levels + 1) * 4
+      if levels_end > len {
+        raise KllError::CorruptImage(
+          "Image truncated inside updatable levels array: needed \{levels_end} bytes, got \{len}",
+        )
+      }
+      let levels = Array::make(num_levels + 1, 0)
+      for i = 0; i <= num_levels; i = i + 1 {
+        levels[i] = read_i32_le(bytes, DATA_START_FULL + i * 4)
+      }
+      let capacity_items = compute_total_item_capacity(k, m, num_levels)
+      if levels[num_levels] != capacity_items {
+        raise KllError::CorruptImage(
+          "Invalid updatable levels capacity: got \{levels[num_levels]}, expected \{capacity_items}",
+        )
+      }
+      if levels[0] < 0 {
+        raise KllError::CorruptImage(
+          "Invalid levels array: levels[0] = \{levels[0]} is negative",
+        )
+      }
+      for i = 0; i < num_levels; i = i + 1 {
+        if levels[i] > levels[i + 1] {
+          raise KllError::CorruptImage(
+            "Invalid levels array: levels[\{i}] (\{levels[i]}) > levels[\{i + 1}] (\{levels[i + 1]})",
+          )
+        }
+      }
+
+      let expected_bytes = levels_end + (capacity_items + 2) * item_bytes
+      if len != expected_bytes {
+        raise KllError::CorruptImage(
+          "Invalid updatable image size: expected \{expected_bytes} bytes, got \{len}",
+        )
+      }
+
+      let retained_items = levels[num_levels] - levels[0]
+      if n < 0L || n < retained_items.to_int64() {
+        raise KllError::CorruptImage(
+          "Invalid n (\{n}): must be >= retained items (\{retained_items})",
+        )
+      }
+      if retained_items == 0 && n > 0L {
+        raise KllError::CorruptImage(
+          "Invalid updatable sketch: retains 0 items with n=\{n}",
         )
       }
       if !weights_match_n(levels, num_levels, n) {

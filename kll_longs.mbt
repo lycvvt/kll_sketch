@@ -152,6 +152,82 @@ pub fn KllLongsSketch::from_bytes(
         sv_cum_weights: [],
       }
     }
+    Updatable => {
+      if info.n == 0L {
+        return {
+          k: info.k,
+          m: info.m,
+          n: 0L,
+          min_k: info.min_k,
+          is_level_zero_sorted: false,
+          min_item: @int64.MAX_VALUE,
+          max_item: @int64.MIN_VALUE,
+          levels: [info.k, info.k],
+          items: [],
+          rng_state: DEFAULT_RNG_SEED,
+          sv_valid: false,
+          sv_quantiles: [],
+          sv_cum_weights: [],
+        }
+      }
+      let mut offset = info.data_offset
+      let min_item = read_i64_le(bytes, offset)
+      offset = offset + 8
+      let max_item = read_i64_le(bytes, offset)
+      offset = offset + 8
+      if min_item > max_item {
+        raise KllError::CorruptImage(
+          "Updatable long sketch has minItem (\{min_item}) > maxItem (\{max_item})",
+        )
+      }
+      if info.n == 1L && min_item != max_item {
+        raise KllError::CorruptImage(
+          "Updatable long sketch with n=1 must have minItem == maxItem",
+        )
+      }
+      let capacity = info.levels[info.num_levels]
+      let free_space = info.levels[0]
+      let retained = capacity - free_space
+      let items = Array::make(capacity, 0L)
+      offset = offset + free_space * 8
+      for i = 0; i < retained; i = i + 1 {
+        let v = read_i64_le(bytes, offset)
+        if v < min_item || v > max_item {
+          raise KllError::CorruptImage(
+            "Updatable long sketch item (\{v}) outside [minItem, maxItem]",
+          )
+        }
+        items[free_space + i] = v
+        offset = offset + 8
+      }
+      let check_start_lvl = if info.is_level_zero_sorted { 0 } else { 1 }
+      for lvl = check_start_lvl; lvl < info.num_levels; lvl = lvl + 1 {
+        let beg = info.levels[lvl]
+        let end = info.levels[lvl + 1]
+        for i = beg + 1; i < end; i = i + 1 {
+          if items[i] < items[i - 1] {
+            raise KllError::CorruptImage(
+              "Updatable long sketch level \{lvl} is not sorted",
+            )
+          }
+        }
+      }
+      {
+        k: info.k,
+        m: info.m,
+        n: info.n,
+        min_k: info.min_k,
+        is_level_zero_sorted: info.is_level_zero_sorted,
+        min_item,
+        max_item,
+        levels: info.levels,
+        items,
+        rng_state: DEFAULT_RNG_SEED,
+        sv_valid: false,
+        sv_quantiles: [],
+        sv_cum_weights: [],
+      }
+    }
   }
 }
 
@@ -211,6 +287,44 @@ pub fn KllLongsSketch::to_bytes(self : KllLongsSketch) -> Bytes {
   for i = start; i < end; i = i + 1 {
     push_i64_le(buf, offset, self.items[i])
     offset = offset + 8
+  }
+  Bytes::from_array(buf)
+}
+
+///|
+/// Serializes this sketch into Apache DataSketches updatable little-endian binary format (`serVer = 3`).
+pub fn KllLongsSketch::to_updatable_bytes(self : KllLongsSketch) -> Bytes {
+  let num_levels = self.get_num_levels()
+  let capacity = self.levels[num_levels]
+  let total_bytes = DATA_START_FULL + (num_levels + 1) * 4 + (capacity + 2) * 8
+  let buf = FixedArray::make(total_bytes, b'\x00')
+  let flags = (if self.is_empty() { EMPTY_BIT_MASK } else { 0 }) |
+    (if self.is_level_zero_sorted { LEVEL_ZERO_SORTED_BIT_MASK } else { 0 }) |
+    (if self.n == 1L { SINGLE_ITEM_BIT_MASK } else { 0 })
+  push_u8(buf, 0, PREAMBLE_INTS_FULL)
+  push_u8(buf, 1, SERIAL_VERSION_UPDATABLE)
+  push_u8(buf, 2, KLL_FAMILY_ID)
+  push_u8(buf, 3, flags)
+  push_u16_le(buf, 4, self.k)
+  push_u8(buf, 6, self.m)
+  push_i64_le(buf, 8, self.n)
+  push_u16_le(buf, 16, self.min_k)
+  push_u8(buf, 18, num_levels)
+
+  let mut offset = DATA_START_FULL
+  for i = 0; i <= num_levels; i = i + 1 {
+    push_i32_le(buf, offset, self.levels[i])
+    offset = offset + 4
+  }
+  push_i64_le(buf, offset, self.min_item)
+  offset = offset + 8
+  push_i64_le(buf, offset, self.max_item)
+  offset = offset + 8
+  if self.items.length() > 0 {
+    for i = 0; i < capacity; i = i + 1 {
+      push_i64_le(buf, offset, self.items[i])
+      offset = offset + 8
+    }
   }
   Bytes::from_array(buf)
 }

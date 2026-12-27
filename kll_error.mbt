@@ -20,8 +20,6 @@ pub suberror KllError {
   CountOverflow(String)
   /// Serialized KLL binary image is malformed, truncated, has trailing bytes, or violates invariants.
   CorruptImage(String)
-  /// Serialized format is valid in DataSketches but explicitly unsupported (e.g. `serVer = 3` updatable direct format).
-  UnsupportedFormat(String)
 }
 
 ///|
@@ -39,6 +37,5 @@ pub impl Show for KllError with fn output(self, logger) {
       logger.write_string("SelfMerge: cannot merge a sketch into itself")
     CountOverflow(msg) => logger.write_string("CountOverflow: \{msg}")
     CorruptImage(msg) => logger.write_string("CorruptImage: \{msg}")
-    UnsupportedFormat(msg) => logger.write_string("UnsupportedFormat: \{msg}")
   }
 }
