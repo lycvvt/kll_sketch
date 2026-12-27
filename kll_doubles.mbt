@@ -441,17 +441,17 @@ fn KllDoublesSketch::compress_while_updating(self : KllDoublesSketch) -> Unit {
   let half_adj_pop = adj_pop / 2
 
   if level == 0 {
-    sort_doubles_range(self.items, adj_beg, adj_beg + adj_pop)
+    sort_range_by(self.items, adj_beg, adj_beg + adj_pop, double_less_for_sort)
   }
   if pop_above == 0 {
     let (bit, next_state) = next_rng_bit(self.rng_state)
     self.rng_state = next_state
-    randomly_halve_up_doubles(self.items, adj_beg, adj_pop, bit)
+    randomly_halve_up(self.items, adj_beg, adj_pop, bit)
   } else {
     let (bit, next_state) = next_rng_bit(self.rng_state)
     self.rng_state = next_state
-    randomly_halve_down_doubles(self.items, adj_beg, adj_pop, bit)
-    merge_sorted_doubles(
+    randomly_halve_down(self.items, adj_beg, adj_pop, bit)
+    merge_sorted_by(
       self.items,
       adj_beg,
       half_adj_pop,
@@ -460,6 +460,7 @@ fn KllDoublesSketch::compress_while_updating(self : KllDoublesSketch) -> Unit {
       pop_above,
       self.items,
       adj_beg + half_adj_pop,
+      (a, b) => a < b,
     )
   }
 
@@ -541,12 +542,20 @@ pub fn KllDoublesSketch::merge(
     let worklevels = Array::make(ub + 2, 0)
     let outlevels = Array::make(ub + 2, 0)
 
-    populate_doubles_work_arrays(
-      workbuf, worklevels, provisional_num_levels, my_cur_num_levels, my_cur_levels,
-      my_cur_items, other_num_levels, other_levels, other_items,
+    populate_work_arrays_by(
+      workbuf,
+      worklevels,
+      provisional_num_levels,
+      my_cur_num_levels,
+      my_cur_levels,
+      my_cur_items,
+      other_num_levels,
+      other_levels,
+      other_items,
+      (a, b) => a < b,
     )
 
-    let (new_num_levels, target_item_count, cur_item_count, next_rng) = general_doubles_compress(
+    let (new_num_levels, target_item_count, cur_item_count, next_rng) = general_compress_by(
       self.k,
       self.m,
       provisional_num_levels,
@@ -556,6 +565,8 @@ pub fn KllDoublesSketch::merge(
       outlevels,
       self.is_level_zero_sorted,
       self.rng_state,
+      double_less_for_sort,
+      (a, b) => a < b,
     )
     self.rng_state = next_rng
 
@@ -811,7 +822,12 @@ fn KllDoublesSketch::ensure_sorted_view(
   }
   let src_num_levels = self.get_num_levels()
   if !self.is_level_zero_sorted {
-    sort_doubles_range(self.items, self.levels[0], self.levels[1])
+    sort_range_by(
+      self.items,
+      self.levels[0],
+      self.levels[1],
+      double_less_for_sort,
+    )
     self.is_level_zero_sorted = true
   }
   let num_items = self.get_num_retained()
@@ -837,13 +853,16 @@ fn KllDoublesSketch::ensure_sorted_view(
     }
     weight = weight << 1
   }
-  blocky_tandem_merge_sort_doubles(quantiles, weights, my_levels, dst_level)
+  blocky_tandem_merge_sort_by(quantiles, weights, my_levels, dst_level, (a, b) => {
+    a < b
+  })
   let _ = convert_to_cumulative(weights)
-  let (adj_q, adj_w) = include_doubles_min_max(
+  let (adj_q, adj_w) = include_min_max_by(
     quantiles,
     weights,
     self.max_item,
     self.min_item,
+    (a, b) => a != b,
   )
   self.sv_quantiles = adj_q
   self.sv_cum_weights = adj_w
@@ -1156,397 +1175,4 @@ pub fn KllDoublesSketch::summary(
 ///|
 pub impl Show for KllDoublesSketch with fn output(self, logger) {
   logger.write_string(self.summary())
-}
-
-// --- Doubles internal sort, compaction, merge, and sorted-view helpers ---
-
-///|
-fn sort_doubles_range(arr : Array[Double], start : Int32, end : Int32) -> Unit {
-  let n = end - start
-  if n <= 1 {
-    return
-  }
-  if n <= 24 {
-    for i = start + 1; i < end; i = i + 1 {
-      let key = arr[i]
-      let mut j = i - 1
-      while j >= start && double_less_for_sort(key, arr[j]) {
-        arr[j + 1] = arr[j]
-        j = j - 1
-      }
-      arr[j + 1] = key
-    }
-    return
-  }
-  // In-place heapsort on [start, end) for guaranteed O(n log n) worst-case
-  let mut root = n / 2 - 1
-  while root >= 0 {
-    sift_down_doubles(arr, start, root, n)
-    root = root - 1
-  }
-  let mut heap_size = n - 1
-  while heap_size > 0 {
-    let tmp = arr[start]
-    arr[start] = arr[start + heap_size]
-    arr[start + heap_size] = tmp
-    sift_down_doubles(arr, start, 0, heap_size)
-    heap_size = heap_size - 1
-  }
-}
-
-///|
-fn sift_down_doubles(
-  arr : Array[Double],
-  base : Int32,
-  start_root : Int32,
-  count : Int32,
-) -> Unit {
-  let mut root = start_root
-  while root * 2 + 1 < count {
-    let left = root * 2 + 1
-    let mut swap_idx = root
-    if double_less_for_sort(arr[base + swap_idx], arr[base + left]) {
-      swap_idx = left
-    }
-    if left + 1 < count &&
-      double_less_for_sort(arr[base + swap_idx], arr[base + left + 1]) {
-      swap_idx = left + 1
-    }
-    if swap_idx == root {
-      return
-    }
-    let tmp = arr[base + root]
-    arr[base + root] = arr[base + swap_idx]
-    arr[base + swap_idx] = tmp
-    root = swap_idx
-  }
-}
-
-///|
-fn randomly_halve_down_doubles(
-  buf : Array[Double],
-  start : Int32,
-  length : Int32,
-  offset : Int32,
-) -> Unit {
-  let half = length / 2
-  let mut j = start + offset
-  for i = start; i < start + half; i = i + 1 {
-    buf[i] = buf[j]
-    j = j + 2
-  }
-}
-
-///|
-fn randomly_halve_up_doubles(
-  buf : Array[Double],
-  start : Int32,
-  length : Int32,
-  offset : Int32,
-) -> Unit {
-  let half = length / 2
-  let mut j = start + length - 1 - offset
-  for i = start + length - 1; i >= start + half; i = i - 1 {
-    buf[i] = buf[j]
-    j = j - 2
-  }
-}
-
-///|
-fn merge_sorted_doubles(
-  buf_a : Array[Double],
-  start_a : Int32,
-  len_a : Int32,
-  buf_b : Array[Double],
-  start_b : Int32,
-  len_b : Int32,
-  buf_c : Array[Double],
-  start_c : Int32,
-) -> Unit {
-  let lim_a = start_a + len_a
-  let lim_b = start_b + len_b
-  let lim_c = start_c + len_a + len_b
-  let mut a = start_a
-  let mut b = start_b
-  for c = start_c; c < lim_c; c = c + 1 {
-    if a == lim_a {
-      buf_c[c] = buf_b[b]
-      b = b + 1
-    } else if b == lim_b || buf_a[a] < buf_b[b] {
-      buf_c[c] = buf_a[a]
-      a = a + 1
-    } else {
-      buf_c[c] = buf_b[b]
-      b = b + 1
-    }
-  }
-}
-
-///|
-fn populate_doubles_work_arrays(
-  workbuf : Array[Double],
-  worklevels : Array[Int32],
-  provisional_num_levels : Int32,
-  my_num_levels : Int32,
-  my_levels : Array[Int32],
-  my_items : Array[Double],
-  other_num_levels : Int32,
-  other_levels : Array[Int32],
-  other_items : Array[Double],
-) -> Unit {
-  worklevels[0] = 0
-  let self_pop_zero = current_level_size(0, my_num_levels, my_levels)
-  let self_start0 = my_levels[0]
-  for i = 0; i < self_pop_zero; i = i + 1 {
-    workbuf[i] = my_items[self_start0 + i]
-  }
-  worklevels[1] = self_pop_zero
-
-  for lvl = 1; lvl < provisional_num_levels; lvl = lvl + 1 {
-    let self_pop = current_level_size(lvl, my_num_levels, my_levels)
-    let other_pop = current_level_size(lvl, other_num_levels, other_levels)
-    let dst_start = worklevels[lvl]
-    worklevels[lvl + 1] = dst_start + self_pop + other_pop
-    if self_pop == 0 && other_pop == 0 {
-      continue
-    }
-    if self_pop > 0 && other_pop == 0 {
-      let s = my_levels[lvl]
-      for i = 0; i < self_pop; i = i + 1 {
-        workbuf[dst_start + i] = my_items[s + i]
-      }
-    } else if self_pop == 0 && other_pop > 0 {
-      let s = other_levels[lvl]
-      for i = 0; i < other_pop; i = i + 1 {
-        workbuf[dst_start + i] = other_items[s + i]
-      }
-    } else {
-      merge_sorted_doubles(
-        my_items,
-        my_levels[lvl],
-        self_pop,
-        other_items,
-        other_levels[lvl],
-        other_pop,
-        workbuf,
-        dst_start,
-      )
-    }
-  }
-}
-
-///|
-fn general_doubles_compress(
-  k : Int32,
-  m : Int32,
-  num_levels_in : Int32,
-  in_buf : Array[Double],
-  in_levels : Array[Int32],
-  out_buf : Array[Double],
-  out_levels : Array[Int32],
-  is_level_zero_sorted : Bool,
-  rng_state_in : UInt64,
-) -> (Int32, Int32, Int32, UInt64) {
-  let mut rng_state = rng_state_in
-  let mut num_levels = num_levels_in
-  let mut current_item_count = in_levels[num_levels] - in_levels[0]
-  let mut target_item_count = compute_total_item_capacity(k, m, num_levels)
-  let mut done = false
-  out_levels[0] = 0
-  let mut cur_level = -1
-  while !done {
-    cur_level = cur_level + 1
-    if cur_level == num_levels - 1 {
-      in_levels[cur_level + 2] = in_levels[cur_level + 1]
-    }
-    let raw_beg = in_levels[cur_level]
-    let raw_lim = in_levels[cur_level + 1]
-    let raw_pop = raw_lim - raw_beg
-
-    if current_item_count < target_item_count ||
-      raw_pop < level_capacity(k, num_levels, cur_level, m) {
-      let dst_beg = out_levels[cur_level]
-      for i = 0; i < raw_pop; i = i + 1 {
-        out_buf[dst_beg + i] = in_buf[raw_beg + i]
-      }
-      out_levels[cur_level + 1] = dst_beg + raw_pop
-    } else {
-      let pop_above = in_levels[cur_level + 2] - raw_lim
-      let odd_pop = (raw_pop & 1) == 1
-      let adj_beg = if odd_pop { raw_beg + 1 } else { raw_beg }
-      let adj_pop = if odd_pop { raw_pop - 1 } else { raw_pop }
-      let half_adj_pop = adj_pop / 2
-
-      if odd_pop {
-        out_buf[out_levels[cur_level]] = in_buf[raw_beg]
-        out_levels[cur_level + 1] = out_levels[cur_level] + 1
-      } else {
-        out_levels[cur_level + 1] = out_levels[cur_level]
-      }
-
-      if cur_level == 0 && !is_level_zero_sorted {
-        sort_doubles_range(in_buf, adj_beg, adj_beg + adj_pop)
-      }
-
-      if pop_above == 0 {
-        let (bit, next_s) = next_rng_bit(rng_state)
-        rng_state = next_s
-        randomly_halve_up_doubles(in_buf, adj_beg, adj_pop, bit)
-      } else {
-        let (bit, next_s) = next_rng_bit(rng_state)
-        rng_state = next_s
-        randomly_halve_down_doubles(in_buf, adj_beg, adj_pop, bit)
-        merge_sorted_doubles(
-          in_buf,
-          adj_beg,
-          half_adj_pop,
-          in_buf,
-          raw_lim,
-          pop_above,
-          in_buf,
-          adj_beg + half_adj_pop,
-        )
-      }
-
-      current_item_count = current_item_count - half_adj_pop
-      in_levels[cur_level + 1] = in_levels[cur_level + 1] - half_adj_pop
-
-      if cur_level == num_levels - 1 {
-        num_levels = num_levels + 1
-        target_item_count = target_item_count +
-          level_capacity(k, num_levels, 0, m)
-      }
-    }
-
-    if cur_level == num_levels - 1 {
-      done = true
-    }
-  }
-  (num_levels, target_item_count, current_item_count, rng_state)
-}
-
-///|
-fn blocky_tandem_merge_sort_doubles(
-  quantiles : Array[Double],
-  weights : Array[Int64],
-  levels : Array[Int32],
-  num_levels : Int32,
-) -> Unit {
-  if num_levels <= 1 {
-    return
-  }
-  let quantiles_tmp = quantiles.copy()
-  let weights_tmp = weights.copy()
-  blocky_tandem_merge_sort_doubles_rec(
-    quantiles_tmp, weights_tmp, quantiles, weights, levels, 0, num_levels,
-  )
-}
-
-///|
-fn blocky_tandem_merge_sort_doubles_rec(
-  q_src : Array[Double],
-  w_src : Array[Int64],
-  q_dst : Array[Double],
-  w_dst : Array[Int64],
-  levels : Array[Int32],
-  starting_level : Int32,
-  num_levels : Int32,
-) -> Unit {
-  if num_levels == 1 {
-    return
-  }
-  let num_levels1 = num_levels / 2
-  let num_levels2 = num_levels - num_levels1
-  let starting_level1 = starting_level
-  let starting_level2 = starting_level + num_levels1
-  blocky_tandem_merge_sort_doubles_rec(
-    q_dst, w_dst, q_src, w_src, levels, starting_level1, num_levels1,
-  )
-  blocky_tandem_merge_sort_doubles_rec(
-    q_dst, w_dst, q_src, w_src, levels, starting_level2, num_levels2,
-  )
-  tandem_merge_doubles(
-    q_src, w_src, q_dst, w_dst, levels, starting_level1, num_levels1, starting_level2,
-    num_levels2,
-  )
-}
-
-///|
-fn tandem_merge_doubles(
-  q_src : Array[Double],
-  w_src : Array[Int64],
-  q_dst : Array[Double],
-  w_dst : Array[Int64],
-  level_starts : Array[Int32],
-  starting_level1 : Int32,
-  num_levels1 : Int32,
-  starting_level2 : Int32,
-  num_levels2 : Int32,
-) -> Unit {
-  let from1 = level_starts[starting_level1]
-  let to1 = level_starts[starting_level1 + num_levels1]
-  let from2 = level_starts[starting_level2]
-  let to2 = level_starts[starting_level2 + num_levels2]
-  let mut i1 = from1
-  let mut i2 = from2
-  let mut dst = from1
-  while i1 < to1 && i2 < to2 {
-    if q_src[i1] < q_src[i2] {
-      q_dst[dst] = q_src[i1]
-      w_dst[dst] = w_src[i1]
-      i1 = i1 + 1
-    } else {
-      q_dst[dst] = q_src[i2]
-      w_dst[dst] = w_src[i2]
-      i2 = i2 + 1
-    }
-    dst = dst + 1
-  }
-  while i1 < to1 {
-    q_dst[dst] = q_src[i1]
-    w_dst[dst] = w_src[i1]
-    i1 = i1 + 1
-    dst = dst + 1
-  }
-  while i2 < to2 {
-    q_dst[dst] = q_src[i2]
-    w_dst[dst] = w_src[i2]
-    i2 = i2 + 1
-    dst = dst + 1
-  }
-}
-
-///|
-fn include_doubles_min_max(
-  quantiles_in : Array[Double],
-  cum_weights_in : Array[Int64],
-  max_item : Double,
-  min_item : Double,
-) -> (Array[Double], Array[Int64]) {
-  let len_in = cum_weights_in.length()
-  let adj_low = quantiles_in[0] != min_item
-  let adj_high = quantiles_in[len_in - 1] != max_item
-  if !adj_low && !adj_high {
-    return (quantiles_in, cum_weights_in)
-  }
-  let adj_len = len_in +
-    (if adj_low { 1 } else { 0 }) +
-    (if adj_high { 1 } else { 0 })
-  let adj_q = Array::make(adj_len, 0.0)
-  let adj_w = Array::make(adj_len, 0L)
-  let offset = if adj_low { 1 } else { 0 }
-  for i = 0; i < len_in; i = i + 1 {
-    adj_q[offset + i] = quantiles_in[i]
-    adj_w[offset + i] = cum_weights_in[i]
-  }
-  if adj_low {
-    adj_q[0] = min_item
-    adj_w[0] = 1L
-  }
-  if adj_high {
-    adj_q[adj_len - 1] = max_item
-    adj_w[adj_len - 1] = cum_weights_in[len_in - 1]
-    adj_w[adj_len - 2] = cum_weights_in[len_in - 1] - 1L
-  }
-  (adj_q, adj_w)
 }
