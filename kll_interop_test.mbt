@@ -887,3 +887,147 @@ test "interop: Java -> MoonBit KllLongsSketch vectors" {
   assert_eq(sk.get_rank(500L, criteria=Inclusive), 0.504)
   assert_eq(sk.get_rank(500L, criteria=Exclusive), 0.504)
 }
+
+///|
+test "interop: Java -> MoonBit serVer=3 updatable format" {
+  let d_empty = @kll_sketch.KllDoublesSketch::from_bytes(
+    Bytes::from_array([
+      b'\x05', b'\x03', b'\x0F', b'\x00', b'\x14', b'\x00', b'\x08', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x14', b'\x00',
+      b'\x01', b'\x00', b'\x14', b'\x00', b'\x00', b'\x00', b'\x14', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\xF8', b'\x7F',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\xF8', b'\x7F', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+    ]),
+  )
+  assert_eq(d_empty.is_empty(), true)
+  assert_eq(d_empty.get_k(), 20)
+
+  let d_full = @kll_sketch.KllDoublesSketch::from_bytes(
+    Bytes::from_array([
+      b'\x05', b'\x03', b'\x0F', b'\x00', b'\x14', b'\x00', b'\x08', b'\x00', b'\x64',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x14', b'\x00',
+      b'\x03', b'\x00', b'\x08', b'\x00', b'\x00', b'\x00', b'\x14', b'\x00', b'\x00',
+      b'\x00', b'\x14', b'\x00', b'\x00', b'\x00', b'\x2A', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\xF0', b'\x3F', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x59', b'\x40', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x58', b'\x40', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\xC0', b'\x57', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x80', b'\x57', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x40', b'\x57', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x57', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\xC0', b'\x56',
+      b'\x40', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x80', b'\x56', b'\x40',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x40', b'\x56', b'\x40', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x59', b'\x40', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\xC0', b'\x58', b'\x40', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x80', b'\x58', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x40', b'\x58', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x58', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\xC0',
+      b'\x57', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x80', b'\x57',
+      b'\x40', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x40', b'\x57', b'\x40',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x57', b'\x40', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\xC0', b'\x56', b'\x40', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x80', b'\x56', b'\x40', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x40', b'\x56', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x14', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x22', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x2A', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x31',
+      b'\x40', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x36', b'\x40',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x3A', b'\x40', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x3E', b'\x40', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x41', b'\x40', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x43', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x45', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x80', b'\x45', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x80',
+      b'\x47', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x80', b'\x49',
+      b'\x40', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x80', b'\x4B', b'\x40',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x80', b'\x4D', b'\x40', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x80', b'\x4F', b'\x40', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\xC0', b'\x50', b'\x40', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\xC0', b'\x51', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x53', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x54', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x55', b'\x40', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x56',
+      b'\x40',
+    ]),
+  )
+  assert_eq(d_full.get_k(), 20)
+  assert_eq(d_full.get_n(), 100L)
+  assert_eq(d_full.get_num_retained(), 34)
+  assert_eq(d_full.get_min_item(), 1.0)
+  assert_eq(d_full.get_max_item(), 100.0)
+  assert_eq(d_full.get_quantile(0.5, criteria=Inclusive), 51.0)
+  assert_eq(d_full.get_rank(50.0, criteria=Exclusive), 0.48)
+
+  let l_full = @kll_sketch.KllLongsSketch::from_bytes(
+    Bytes::from_array([
+      b'\x05', b'\x03', b'\x0F', b'\x00', b'\x14', b'\x00', b'\x08', b'\x00', b'\x64',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x14', b'\x00',
+      b'\x03', b'\x00', b'\x08', b'\x00', b'\x00', b'\x00', b'\x14', b'\x00', b'\x00',
+      b'\x00', b'\x14', b'\x00', b'\x00', b'\x00', b'\x2A', b'\x00', b'\x00', b'\x00',
+      b'\x01', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x64',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x60', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x5F', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x5E', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x5D', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x5C', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x5B', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x5A', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x59', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x64',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x63', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x62', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x61', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x60', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x5F', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x5E', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x5D', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x5C', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x5B',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x5A', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x59', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x03', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x07', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x0B', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x0F', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x13', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x18', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x1C',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x20', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x24', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x28', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x2B', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x2F', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x33', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x37', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x3B', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x3F',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x43', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x47', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x4C', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x00', b'\x50', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x00', b'\x54', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00', b'\x00', b'\x58', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00', b'\x00',
+      b'\x00',
+    ]),
+  )
+  assert_eq(l_full.get_k(), 20)
+  assert_eq(l_full.get_n(), 100L)
+  assert_eq(l_full.get_num_retained(), 34)
+  assert_eq(l_full.get_min_item(), 1L)
+  assert_eq(l_full.get_max_item(), 100L)
+  assert_eq(l_full.get_quantile(0.5, criteria=Inclusive), 51L)
+}
