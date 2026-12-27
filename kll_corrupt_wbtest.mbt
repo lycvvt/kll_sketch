@@ -914,4 +914,32 @@ test "serVer=3 updatable format round-trip and adversarial corruption checks" {
     })
     is Some(KllError::CorruptImage(_)),
   )
+
+  // 7. Contradictory flags on Updatable (EMPTY with n > 0, SINGLE_ITEM with n > 1)
+  let d_empty_flag = bytes_to_mut_array(du)
+  d_empty_flag[3] = (d_empty_flag[3].to_int() | EMPTY_BIT_MASK).to_byte()
+  assert_true(
+    wb_capture_err(() => {
+      KllDoublesSketch::from_bytes(Bytes::from_array(d_empty_flag))
+    })
+    is Some(KllError::CorruptImage(_)),
+  )
+  let d_single_flag = bytes_to_mut_array(du)
+  d_single_flag[3] = (d_single_flag[3].to_int() | SINGLE_ITEM_BIT_MASK).to_byte()
+  assert_true(
+    wb_capture_err(() => {
+      KllDoublesSketch::from_bytes(Bytes::from_array(d_single_flag))
+    })
+    is Some(KllError::CorruptImage(_)),
+  )
+
+  // 8. Contradictory SINGLE_ITEM flag on CompactFull with n > 1
+  let d_cf_single = bytes_to_mut_array(dsk.to_bytes())
+  d_cf_single[3] = (d_cf_single[3].to_int() | SINGLE_ITEM_BIT_MASK).to_byte()
+  assert_true(
+    wb_capture_err(() => {
+      KllDoublesSketch::from_bytes(Bytes::from_array(d_cf_single))
+    })
+    is Some(KllError::CorruptImage(_)),
+  )
 }

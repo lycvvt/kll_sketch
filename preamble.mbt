@@ -149,9 +149,10 @@ fn push_f32_le(buf : FixedArray[Byte], offset : Int32, v : Float) -> Unit {
 }
 
 ///|
-/// Validates a KLL compact binary image according to Apache DataSketches KLL wire format rules.
-/// Rejects truncated images, trailing extra bytes, invalid preamble fields, invalid levels,
-/// `n`/weight mismatches, and unsupported `serVer = 3` updatable direct images.
+/// Validates a KLL compact (`serVer = 1/2`) or updatable (`serVer = 3`) binary image
+/// according to Apache DataSketches KLL wire format rules.
+/// Rejects truncated images, trailing extra bytes, invalid preamble fields, flag conflicts,
+/// invalid levels, and `n`/weight mismatches.
 fn validate_compact_image(
   bytes : Bytes,
   item_bytes : Int32,
@@ -337,6 +338,11 @@ fn validate_compact_image(
           "Invalid n (\{n}): does not equal total weight of retained items",
         )
       }
+      if single_item_flag && n != 1L {
+        raise KllError::CorruptImage(
+          "Compact full sketch has SINGLE_ITEM flag set with n=\{n}",
+        )
+      }
 
       {
         structure,
@@ -417,9 +423,24 @@ fn validate_compact_image(
           "Invalid updatable sketch: retains 0 items with n=\{n}",
         )
       }
+      if empty_flag && n > 0L {
+        raise KllError::CorruptImage(
+          "Updatable sketch has EMPTY flag set with non-zero n=\{n}",
+        )
+      }
+      if single_item_flag && n != 1L {
+        raise KllError::CorruptImage(
+          "Updatable sketch has SINGLE_ITEM flag set with n=\{n}",
+        )
+      }
       if !weights_match_n(levels, num_levels, n) {
         raise KllError::CorruptImage(
           "Invalid n (\{n}): does not equal total weight of retained items",
+        )
+      }
+      if single_item_flag && n != 1L {
+        raise KllError::CorruptImage(
+          "Compact full sketch has SINGLE_ITEM flag set with n=\{n}",
         )
       }
 

@@ -50,9 +50,9 @@ pub fn KllLongsSketch::new_with_seed(
 }
 
 ///|
-/// Deserializes a `KllLongsSketch` from its Apache DataSketches compact little-endian binary format.
+/// Deserializes a `KllLongsSketch` from its Apache DataSketches little-endian binary format.
 /// Supports compact empty (`preInts=2, serVer=1`), compact single-item (`preInts=2, serVer=2`),
-/// and compact full (`preInts=5, serVer=1`) images.
+/// compact full (`preInts=5, serVer=1`), and updatable (`preInts=5, serVer=3`) images.
 pub fn KllLongsSketch::from_bytes(
   bytes : Bytes,
 ) -> KllLongsSketch raise KllError {
@@ -298,9 +298,11 @@ pub fn KllLongsSketch::to_updatable_bytes(self : KllLongsSketch) -> Bytes {
   let capacity = self.levels[num_levels]
   let total_bytes = DATA_START_FULL + (num_levels + 1) * 4 + (capacity + 2) * 8
   let buf = FixedArray::make(total_bytes, b'\x00')
-  let flags = (if self.is_empty() { EMPTY_BIT_MASK } else { 0 }) |
-    (if self.is_level_zero_sorted { LEVEL_ZERO_SORTED_BIT_MASK } else { 0 }) |
-    (if self.n == 1L { SINGLE_ITEM_BIT_MASK } else { 0 })
+  let flags = if self.is_level_zero_sorted {
+    LEVEL_ZERO_SORTED_BIT_MASK
+  } else {
+    0
+  }
   push_u8(buf, 0, PREAMBLE_INTS_FULL)
   push_u8(buf, 1, SERIAL_VERSION_UPDATABLE)
   push_u8(buf, 2, KLL_FAMILY_ID)
