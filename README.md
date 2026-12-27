@@ -1,9 +1,10 @@
 # `kll_sketch`
 
 [![CI](https://github.com/lycvvt/kll_sketch/actions/workflows/ci.yml/badge.svg)](https://github.com/lycvvt/kll_sketch/actions/workflows/ci.yml)
+[![mooncakes.io](https://img.shields.io/badge/mooncakes.io-lycvvt%2Fkll__sketch-orange.svg)](https://mooncakes.io/docs/lycvvt/kll_sketch)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
-A pure MoonBit (`>= 1.0.0-rc1`) implementation of the **Apache DataSketches KLL Quantiles Sketch** (`KllDoublesSketch`, `KllFloatsSketch`, and `KllLongsSketch`), with full binary wire-format compatibility against `apache/datasketches-java`.
+A pure MoonBit (`>= 1.0.0-rc3`) implementation of the **Apache DataSketches KLL Quantiles Sketch** (`KllDoublesSketch`, `KllFloatsSketch`, and `KllLongsSketch`), with full binary wire-format compatibility against `apache/datasketches-java`.
 
 ## Features
 
@@ -39,6 +40,22 @@ A pure MoonBit (`>= 1.0.0-rc1`) implementation of the **Apache DataSketches KLL 
 - **Generic `KllItemsSketch[T]`**: Not included in this library.
 - **Distributed aggregation service**: Out of scope; this is a standalone, zero-external-dependency core library.
 
+## Installation
+
+Add `lycvvt/kll_sketch` to your MoonBit module from [mooncakes.io](https://mooncakes.io/docs/lycvvt/kll_sketch):
+
+```bash
+moon add lycvvt/kll_sketch
+```
+
+Then import it in your package's `moon.pkg`:
+
+```moonbit
+import {
+  "lycvvt/kll_sketch",
+}
+```
+
 ## Quick Start
 
 ```moonbit
@@ -59,7 +76,7 @@ let restored = @kll_sketch.KllDoublesSketch::from_bytes(bytes)
 
 ## Build, Test, and Run Examples
 
-Requires MoonBit compiler `>= 1.0.0-rc1`.
+Requires MoonBit compiler `>= 1.0.0-rc3`.
 
 ```bash
 # Format check & strict type check
