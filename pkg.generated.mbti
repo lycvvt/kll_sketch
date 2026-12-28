@@ -14,6 +14,10 @@ pub const MAX_K : Int32 = 65535
 
 pub const MIN_K : Int32 = 8
 
+pub fn decode_string_utf8(Bytes) -> String raise KllError
+
+pub fn encode_string_utf8(String) -> Bytes
+
 pub fn equally_spaced_ranks(Int32) -> Array[Double] raise KllError
 
 pub fn evenly_log_spaced(Double, Double, Int32) -> Array[Double] raise KllError
@@ -181,6 +185,7 @@ pub struct KllItemsSketch[T] {
 }
 pub fn[T] KllItemsSketch::copy(Self[T]) -> Self[T]
 pub fn[T : Compare] KllItemsSketch::down_sample(Self[T], Int32) -> Self[T] raise KllError
+pub fn[T : Compare] KllItemsSketch::from_bytes_with(Bytes, (Bytes) -> T raise KllError) -> Self[T] raise KllError
 pub fn[T : Compare] KllItemsSketch::get_cdf(Self[T], Array[T], criteria? : SearchCriteria) -> Array[Double] raise KllError
 pub fn[T] KllItemsSketch::get_k(Self[T]) -> Int32
 pub fn[T] KllItemsSketch::get_m(Self[T]) -> Int32
@@ -214,6 +219,7 @@ pub fn[T] KllItemsSketch::new(k? : Int32) -> Self[T] raise KllError
 pub fn[T] KllItemsSketch::new_with_seed(k? : Int32, UInt64) -> Self[T] raise KllError
 pub fn[T] KllItemsSketch::reset(Self[T]) -> Unit
 pub fn[T : Show] KllItemsSketch::summary(Self[T], with_levels? : Bool) -> String
+pub fn[T] KllItemsSketch::to_bytes_with(Self[T], (T) -> Bytes) -> Bytes
 pub fn[T : Compare] KllItemsSketch::update(Self[T], T) -> Unit
 pub fn[T : Compare] KllItemsSketch::update_all(Self[T], Array[T]) -> Unit raise KllError
 pub fn[T : Compare] KllItemsSketch::update_slice(Self[T], Array[T], Int32, Int32) -> Unit raise KllError
