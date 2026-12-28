@@ -113,3 +113,91 @@ test "KllItemsSketch with custom Compare struct" {
   let p99 = sk.get_percentile(99.0)
   assert_true(p99.latency_ms >= 1900 && p99.latency_ms <= 1999)
 }
+
+///|
+test "KllItemsSketch SerDe round-trip (empty, single, multi-level) and corruption rejection" {
+  // 1. Empty round-trip
+  let empty : @kll_sketch.KllItemsSketch[String] = @kll_sketch.KllItemsSketch::new(
+    k=128,
+  )
+  let empty_bytes = empty.to_bytes_with(@kll_sketch.encode_string_utf8)
+  assert_eq(empty_bytes.length(), 8)
+  let empty_rt = @kll_sketch.KllItemsSketch::from_bytes_with(
+    empty_bytes, @kll_sketch.decode_string_utf8,
+  )
+  assert_eq(empty_rt.is_empty(), true)
+  assert_eq(empty_rt.get_k(), 128)
+
+  // 2. Single-item round-trip (including multi-byte UTF-8)
+  let single : @kll_sketch.KllItemsSketch[String] = @kll_sketch.KllItemsSketch::new(
+    k=64,
+  )
+  single.update("你好_kll_🚀")
+  let single_bytes = single.to_bytes_with(@kll_sketch.encode_string_utf8)
+  let single_rt = @kll_sketch.KllItemsSketch::from_bytes_with(
+    single_bytes, @kll_sketch.decode_string_utf8,
+  )
+  assert_eq(single_rt.get_n(), 1L)
+  assert_eq(single_rt.get_min_item(), "你好_kll_🚀")
+  assert_eq(single_rt.get_max_item(), "你好_kll_🚀")
+  assert_eq(single_rt.get_median(), "你好_kll_🚀")
+
+  // 3. Multi-level estimation round-trip
+  let sk : @kll_sketch.KllItemsSketch[String] = @kll_sketch.KllItemsSketch::new(
+    k=100,
+  )
+  for i = 0; i < 3000; i = i + 1 {
+    sk.update(zero_pad_6(i))
+  }
+  let full_bytes = sk.to_bytes_with(@kll_sketch.encode_string_utf8)
+  let full_rt = @kll_sketch.KllItemsSketch::from_bytes_with(
+    full_bytes, @kll_sketch.decode_string_utf8,
+  )
+  assert_eq(full_rt.get_n(), 3000L)
+  assert_eq(full_rt.get_k(), 100)
+  assert_eq(full_rt.get_num_retained(), sk.get_num_retained())
+  assert_eq(full_rt.get_min_item(), "000000")
+  assert_eq(full_rt.get_max_item(), "002999")
+  assert_eq(full_rt.get_median(), sk.get_median())
+  assert_eq(full_rt.get_rank("001500"), sk.get_rank("001500"))
+
+  // 4. Corruption checks: truncated, trailing byte, invalid UTF-8, bad length
+  let trunc = Bytes::from_array(
+    FixedArray::makei(full_bytes.length() - 3, fn(i) { full_bytes[i] }),
+  )
+  assert_true(
+    capture_err(() => {
+      @kll_sketch.KllItemsSketch::from_bytes_with(
+        trunc, @kll_sketch.decode_string_utf8,
+      )
+    })
+    is Some(@kll_sketch.KllError::CorruptImage(_)),
+  )
+  let extra = FixedArray::make(single_bytes.length() + 1, b'\x00')
+  for i = 0; i < single_bytes.length(); i = i + 1 {
+    extra[i] = single_bytes[i]
+  }
+  assert_true(
+    capture_err(() => {
+      @kll_sketch.KllItemsSketch::from_bytes_with(
+        Bytes::from_array(extra),
+        @kll_sketch.decode_string_utf8,
+      )
+    })
+    is Some(@kll_sketch.KllError::CorruptImage(_)),
+  )
+  // Tamper UTF-8 payload byte to invalid 0xFF
+  let bad_utf8 = FixedArray::makei(single_bytes.length(), fn(i) {
+    single_bytes[i]
+  })
+  bad_utf8[single_bytes.length() - 1] = b'\xFF'
+  assert_true(
+    capture_err(() => {
+      @kll_sketch.KllItemsSketch::from_bytes_with(
+        Bytes::from_array(bad_utf8),
+        @kll_sketch.decode_string_utf8,
+      )
+    })
+    is Some(@kll_sketch.KllError::CorruptImage(_)),
+  )
+}

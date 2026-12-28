@@ -936,3 +936,400 @@ pub fn[T : Show] KllItemsSketch::summary(
   }
   sb.to_string()
 }
+
+///|
+/// Encodes a `String` as UTF-8 `Bytes` for use with `KllItemsSketch::to_bytes_with`.
+pub fn encode_string_utf8(s : String) -> Bytes {
+  @utf8.encode(s)
+}
+
+///|
+/// Decodes UTF-8 `Bytes` into a `String` for use with `KllItemsSketch::from_bytes_with`.
+/// Raises `KllError::CorruptImage` if the bytes are not valid UTF-8.
+pub fn decode_string_utf8(bytes : Bytes) -> String raise KllError {
+  @utf8.decode(bytes) catch {
+    _ => raise KllError::CorruptImage("Invalid UTF-8 bytes in KllItemsSketch")
+  }
+}
+
+///|
+fn write_length_prefixed_item(
+  buf : FixedArray[Byte],
+  offset : Int32,
+  payload : Bytes,
+) -> Int32 {
+  let payload_len = payload.length()
+  push_i32_le(buf, offset, payload_len)
+  let mut pos = offset + 4
+  for i = 0; i < payload_len; i = i + 1 {
+    buf[pos] = payload[i]
+    pos = pos + 1
+  }
+  pos
+}
+
+///|
+fn[T] read_length_prefixed_item(
+  bytes : Bytes,
+  offset : Int32,
+  decode : (Bytes) -> T raise KllError,
+) -> (T, Int32) raise KllError {
+  let len = bytes.length()
+  if offset < 0 || len - offset < 4 {
+    raise KllError::CorruptImage(
+      "KllItemsSketch image truncated while reading item length at offset \{offset}",
+    )
+  }
+  let item_len = read_i32_le(bytes, offset)
+  let data_start = offset + 4
+  if item_len < 0 || item_len > len - data_start {
+    raise KllError::CorruptImage(
+      "KllItemsSketch invalid item length \{item_len} at offset \{offset}",
+    )
+  }
+  let slice = FixedArray::makei(item_len, fn(i) { bytes[data_start + i] })
+  let item = decode(Bytes::from_array(slice))
+  (item, data_start + item_len)
+}
+
+///|
+/// Serializes this `KllItemsSketch[T]` into compact little-endian binary format using `encode`
+/// to serialize each item into length-prefixed (`u32_le`) byte payloads.
+///
+/// Follows the Apache DataSketches KLL compact preamble layout (`preInts = 2, serVer = 1` for empty,
+/// `preInts = 2, serVer = 2` for single-item, `preInts = 5, serVer = 1` for multi-item).
+pub fn[T] KllItemsSketch::to_bytes_with(
+  self : KllItemsSketch[T],
+  encode : (T) -> Bytes,
+) -> Bytes {
+  let flags = (if self.is_empty() { EMPTY_BIT_MASK } else { 0 }) |
+    (if self.is_level_zero_sorted { LEVEL_ZERO_SORTED_BIT_MASK } else { 0 }) |
+    (if self.n == 1L { SINGLE_ITEM_BIT_MASK } else { 0 })
+
+  if self.n == 0L {
+    let buf = FixedArray::make(DATA_START_SINGLE_ITEM, b'\x00')
+    push_u8(buf, 0, PREAMBLE_INTS_EMPTY_SINGLE)
+    push_u8(buf, 1, SERIAL_VERSION_EMPTY_FULL)
+    push_u8(buf, 2, KLL_FAMILY_ID)
+    push_u8(buf, 3, flags)
+    push_u16_le(buf, 4, self.k)
+    push_u8(buf, 6, self.m)
+    return Bytes::from_array(buf)
+  }
+
+  if self.n == 1L {
+    let payload = encode(self.items[self.levels[0]])
+    let buf = FixedArray::make(
+      DATA_START_SINGLE_ITEM + 4 + payload.length(),
+      b'\x00',
+    )
+    push_u8(buf, 0, PREAMBLE_INTS_EMPTY_SINGLE)
+    push_u8(buf, 1, SERIAL_VERSION_SINGLE)
+    push_u8(buf, 2, KLL_FAMILY_ID)
+    push_u8(buf, 3, flags)
+    push_u16_le(buf, 4, self.k)
+    push_u8(buf, 6, self.m)
+    let _ = write_length_prefixed_item(buf, DATA_START_SINGLE_ITEM, payload)
+    return Bytes::from_array(buf)
+  }
+
+  let num_levels = self.get_num_levels()
+  let start = self.levels[0]
+  let end = self.levels[num_levels]
+  let retained = end - start
+
+  let min_payload = match self.min_item {
+    Some(v) => encode(v)
+    None => encode(self.items[start])
+  }
+  let max_payload = match self.max_item {
+    Some(v) => encode(v)
+    None => encode(self.items[start])
+  }
+  let item_payloads = Array::makei(retained, fn(i) {
+    encode(self.items[start + i])
+  })
+
+  let mut total_bytes = DATA_START_FULL +
+    num_levels * 4 +
+    4 +
+    min_payload.length() +
+    4 +
+    max_payload.length()
+  for p in item_payloads {
+    total_bytes = total_bytes + 4 + p.length()
+  }
+
+  let buf = FixedArray::make(total_bytes, b'\x00')
+  push_u8(buf, 0, PREAMBLE_INTS_FULL)
+  push_u8(buf, 1, SERIAL_VERSION_EMPTY_FULL)
+  push_u8(buf, 2, KLL_FAMILY_ID)
+  push_u8(buf, 3, flags)
+  push_u16_le(buf, 4, self.k)
+  push_u8(buf, 6, self.m)
+  push_i64_le(buf, 8, self.n)
+  push_u16_le(buf, 16, self.min_k)
+  push_u8(buf, 18, num_levels)
+
+  let mut offset = DATA_START_FULL
+  for i = 0; i < num_levels; i = i + 1 {
+    push_i32_le(buf, offset, self.levels[i])
+    offset = offset + 4
+  }
+  offset = write_length_prefixed_item(buf, offset, min_payload)
+  offset = write_length_prefixed_item(buf, offset, max_payload)
+  for p in item_payloads {
+    offset = write_length_prefixed_item(buf, offset, p)
+  }
+  Bytes::from_array(buf)
+}
+
+///|
+/// Deserializes a `KllItemsSketch[T]` from compact binary format produced by `to_bytes_with`,
+/// using `decode` to reconstruct each item from its payload bytes.
+///
+/// Validates preamble fields, flag consistency, level monotonicity, `n`/weight equality,
+/// item payload bounds, `[min_item, max_item]` containment, level sortedness, and exact byte length.
+pub fn[T : Compare] KllItemsSketch::from_bytes_with(
+  bytes : Bytes,
+  decode : (Bytes) -> T raise KllError,
+) -> KllItemsSketch[T] raise KllError {
+  let len = bytes.length()
+  if len < DATA_START_SINGLE_ITEM {
+    raise KllError::CorruptImage(
+      "KllItemsSketch image must be at least 8 bytes, got \{len}",
+    )
+  }
+  let pre_ints = read_u8(bytes, 0)
+  let ser_ver = read_u8(bytes, 1)
+  let family_id = read_u8(bytes, 2)
+  let flags = read_u8(bytes, 3)
+  let k = read_u16_le(bytes, 4)
+  let m = read_u8(bytes, 6)
+
+  if family_id != KLL_FAMILY_ID {
+    raise KllError::CorruptImage(
+      "Invalid familyId: expected \{KLL_FAMILY_ID} (KLL), got \{family_id}",
+    )
+  }
+  check_m(m)
+  check_k(k)
+  if (flags & 0xF8) != 0 {
+    raise KllError::CorruptImage(
+      "Invalid reserved flag bits set in preamble: flags=\{flags}",
+    )
+  }
+  let empty_flag = (flags & EMPTY_BIT_MASK) != 0
+  let level0_sorted_flag = (flags & LEVEL_ZERO_SORTED_BIT_MASK) != 0
+  let single_item_flag = (flags & SINGLE_ITEM_BIT_MASK) != 0
+
+  if pre_ints == PREAMBLE_INTS_EMPTY_SINGLE &&
+    ser_ver == SERIAL_VERSION_EMPTY_FULL {
+    if !empty_flag {
+      raise KllError::CorruptImage(
+        "Compact empty KllItemsSketch must have EMPTY flag set",
+      )
+    }
+    if single_item_flag {
+      raise KllError::CorruptImage(
+        "Compact empty KllItemsSketch must not have SINGLE_ITEM flag set",
+      )
+    }
+    if len != DATA_START_SINGLE_ITEM {
+      raise KllError::CorruptImage(
+        "Compact empty KllItemsSketch must be exactly 8 bytes, got \{len}",
+      )
+    }
+    return {
+      k,
+      m,
+      n: 0L,
+      min_k: k,
+      is_level_zero_sorted: level0_sorted_flag,
+      min_item: None,
+      max_item: None,
+      levels: [k, k],
+      items: [],
+      rng_state: DEFAULT_RNG_SEED,
+      sv_valid: false,
+      sv_quantiles: [],
+      sv_cum_weights: [],
+    }
+  }
+
+  if pre_ints == PREAMBLE_INTS_EMPTY_SINGLE && ser_ver == SERIAL_VERSION_SINGLE {
+    if empty_flag {
+      raise KllError::CorruptImage(
+        "Compact single-item KllItemsSketch must not have EMPTY flag set",
+      )
+    }
+    if !single_item_flag {
+      raise KllError::CorruptImage(
+        "Compact single-item KllItemsSketch must have SINGLE_ITEM flag set",
+      )
+    }
+    let (item, next_off) = read_length_prefixed_item(
+      bytes,
+      DATA_START_SINGLE_ITEM,
+      decode,
+    )
+    if next_off != len {
+      raise KllError::CorruptImage(
+        "Compact single-item KllItemsSketch has \{len - next_off} trailing bytes",
+      )
+    }
+    let items = Array::make(k, item)
+    return {
+      k,
+      m,
+      n: 1L,
+      min_k: k,
+      is_level_zero_sorted: level0_sorted_flag,
+      min_item: Some(item),
+      max_item: Some(item),
+      levels: [k - 1, k],
+      items,
+      rng_state: DEFAULT_RNG_SEED,
+      sv_valid: false,
+      sv_quantiles: [],
+      sv_cum_weights: [],
+    }
+  }
+
+  if pre_ints != PREAMBLE_INTS_FULL || ser_ver != SERIAL_VERSION_EMPTY_FULL {
+    raise KllError::CorruptImage(
+      "Invalid KllItemsSketch preamble: preInts=\{pre_ints}, serVer=\{ser_ver}",
+    )
+  }
+  if empty_flag {
+    raise KllError::CorruptImage(
+      "Compact full KllItemsSketch must not have EMPTY flag set",
+    )
+  }
+  if len < DATA_START_FULL {
+    raise KllError::CorruptImage(
+      "Compact full KllItemsSketch preamble truncated: got \{len} bytes",
+    )
+  }
+  let n = read_i64_le(bytes, 8)
+  let min_k = read_u16_le(bytes, 16)
+  let num_levels = read_u8(bytes, 18)
+
+  if min_k < MIN_K || min_k > k {
+    raise KllError::CorruptImage(
+      "Invalid minK in preamble: \{min_k} (must be in [\{MIN_K}, \{k}])",
+    )
+  }
+  if num_levels < 1 || num_levels > MAX_NUM_LEVELS {
+    raise KllError::CorruptImage(
+      "Invalid numLevels: expected 1..\{MAX_NUM_LEVELS}, got \{num_levels}",
+    )
+  }
+  let levels_end = DATA_START_FULL + num_levels * 4
+  if levels_end > len {
+    raise KllError::CorruptImage(
+      "KllItemsSketch image truncated inside levels array",
+    )
+  }
+  let levels = Array::make(num_levels + 1, 0)
+  for i = 0; i < num_levels; i = i + 1 {
+    levels[i] = read_i32_le(bytes, DATA_START_FULL + i * 4)
+  }
+  let capacity = compute_total_item_capacity(k, m, num_levels)
+  levels[num_levels] = capacity
+
+  if levels[0] < 0 {
+    raise KllError::CorruptImage(
+      "Invalid levels array: levels[0] = \{levels[0]} is negative",
+    )
+  }
+  for i = 0; i < num_levels; i = i + 1 {
+    if levels[i] > levels[i + 1] {
+      raise KllError::CorruptImage(
+        "Invalid levels array: levels[\{i}] > levels[\{i + 1}]",
+      )
+    }
+  }
+  let free_space = levels[0]
+  let retained = capacity - free_space
+  if retained == 0 {
+    raise KllError::CorruptImage(
+      "Invalid compact full KllItemsSketch: retains 0 items",
+    )
+  }
+  if n < 0L || n < retained.to_int64() {
+    raise KllError::CorruptImage(
+      "Invalid n (\{n}): must be >= retained items (\{retained})",
+    )
+  }
+  if !weights_match_n(levels, num_levels, n) {
+    raise KllError::CorruptImage(
+      "Invalid n (\{n}): does not equal total weight of retained items",
+    )
+  }
+  if single_item_flag && n != 1L {
+    raise KllError::CorruptImage(
+      "Compact full KllItemsSketch has SINGLE_ITEM flag set with n=\{n}",
+    )
+  }
+
+  let (min_item, off1) = read_length_prefixed_item(bytes, levels_end, decode)
+  let (max_item, off2) = read_length_prefixed_item(bytes, off1, decode)
+  if min_item > max_item {
+    raise KllError::CorruptImage(
+      "Compact full KllItemsSketch has minItem > maxItem",
+    )
+  }
+  if n == 1L && min_item.compare(max_item) != 0 {
+    raise KllError::CorruptImage(
+      "Compact full KllItemsSketch with n=1 must have minItem == maxItem",
+    )
+  }
+
+  let items = Array::make(capacity, min_item)
+  let mut offset = off2
+  for i = 0; i < retained; i = i + 1 {
+    let (v, next_off) = read_length_prefixed_item(bytes, offset, decode)
+    if v < min_item || v > max_item {
+      raise KllError::CorruptImage(
+        "Compact full KllItemsSketch item outside [minItem, maxItem]",
+      )
+    }
+    items[free_space + i] = v
+    offset = next_off
+  }
+  if offset != len {
+    raise KllError::CorruptImage(
+      "Compact full KllItemsSketch has \{len - offset} trailing bytes",
+    )
+  }
+
+  let check_start_lvl = if level0_sorted_flag { 0 } else { 1 }
+  for lvl = check_start_lvl; lvl < num_levels; lvl = lvl + 1 {
+    let beg = levels[lvl]
+    let end = levels[lvl + 1]
+    for i = beg + 1; i < end; i = i + 1 {
+      if items[i] < items[i - 1] {
+        raise KllError::CorruptImage(
+          "Compact full KllItemsSketch level \{lvl} is not sorted",
+        )
+      }
+    }
+  }
+
+  {
+    k,
+    m,
+    n,
+    min_k,
+    is_level_zero_sorted: level0_sorted_flag,
+    min_item: Some(min_item),
+    max_item: Some(max_item),
+    levels,
+    items,
+    rng_state: DEFAULT_RNG_SEED,
+    sv_valid: false,
+    sv_quantiles: [],
+    sv_cum_weights: [],
+  }
+}

@@ -2,6 +2,7 @@ import {
   "moonbitlang/core/math",
   "moonbitlang/core/double",
   "moonbitlang/core/int64",
+  "moonbitlang/core/encoding/utf8",
 }
 
 import {
