@@ -35,15 +35,19 @@ fn main {
     println("CDF at [2500, 5000, 7500]: \{format_doubles(cdf)}")
     println("PMF at [2500, 5000, 7500]: \{format_doubles(pmf)}")
 
-    // Generic KllItemsSketch[String] for arbitrary Compare types
+    // Generic KllItemsSketch[String] for arbitrary Compare types (with UTF-8 binary SerDe)
     let str_sketch : @kll.KllItemsSketch[String] = @kll.KllItemsSketch::new(
       k=200,
     )
     for i = 0; i < 1000; i = i + 1 {
       str_sketch.update("key_" + (1000 + i).to_string())
     }
+    let str_bytes = str_sketch.to_bytes_with(@kll.encode_string_utf8)
+    let str_rt = @kll.KllItemsSketch::from_bytes_with(
+      str_bytes, @kll.decode_string_utf8,
+    )
     println(
-      "Items[String] n=\{str_sketch.get_n()}, median=\{str_sketch.get_median()}, p90=\{str_sketch.get_quantile(0.9)}",
+      "Items[String] n=\{str_rt.get_n()}, bytes=\{str_bytes.length()}, median=\{str_rt.get_median()}, p90=\{str_rt.get_quantile(0.9)}",
     )
   } catch {
     e => println("Error: \{e}")

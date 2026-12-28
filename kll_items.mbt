@@ -476,46 +476,55 @@ pub fn[T] KllItemsSketch::reset(self : KllItemsSketch[T]) -> Unit {
 }
 
 ///|
+/// Returns the configured accuracy parameter `k`.
 pub fn[T] KllItemsSketch::get_k(self : KllItemsSketch[T]) -> Int32 {
   self.k
 }
 
 ///|
+/// Returns the effective minimum `k` observed across merges in estimation mode.
 pub fn[T] KllItemsSketch::get_min_k(self : KllItemsSketch[T]) -> Int32 {
   self.min_k
 }
 
 ///|
+/// Returns the minimum level size parameter `m` (always `8`).
 pub fn[T] KllItemsSketch::get_m(self : KllItemsSketch[T]) -> Int32 {
   self.m
 }
 
 ///|
+/// Returns the total number of items seen by this sketch.
 pub fn[T] KllItemsSketch::get_n(self : KllItemsSketch[T]) -> Int64 {
   self.n
 }
 
 ///|
+/// Returns the current number of active compaction levels.
 pub fn[T] KllItemsSketch::get_num_levels(self : KllItemsSketch[T]) -> Int32 {
   self.levels.length() - 1
 }
 
 ///|
+/// Returns the number of items currently retained across all levels.
 pub fn[T] KllItemsSketch::get_num_retained(self : KllItemsSketch[T]) -> Int32 {
   self.levels[self.get_num_levels()] - self.levels[0]
 }
 
 ///|
+/// Returns `true` if no items have been inserted (`n == 0`).
 pub fn[T] KllItemsSketch::is_empty(self : KllItemsSketch[T]) -> Bool {
   self.n == 0L
 }
 
 ///|
+/// Returns `true` if compaction has occurred (`num_levels > 1`).
 pub fn[T] KllItemsSketch::is_estimation_mode(self : KllItemsSketch[T]) -> Bool {
   self.get_num_levels() > 1
 }
 
 ///|
+/// Returns `true` if level 0 is currently sorted.
 pub fn[T] KllItemsSketch::is_level_zero_sorted(
   self : KllItemsSketch[T],
 ) -> Bool {
@@ -523,6 +532,7 @@ pub fn[T] KllItemsSketch::is_level_zero_sorted(
 }
 
 ///|
+/// Returns the exact minimum item seen by the sketch, or raises `KllError::EmptySketch`.
 pub fn[T] KllItemsSketch::get_min_item(
   self : KllItemsSketch[T],
 ) -> T raise KllError {
@@ -533,6 +543,7 @@ pub fn[T] KllItemsSketch::get_min_item(
 }
 
 ///|
+/// Returns the exact maximum item seen by the sketch, or raises `KllError::EmptySketch`.
 pub fn[T] KllItemsSketch::get_max_item(
   self : KllItemsSketch[T],
 ) -> T raise KllError {
@@ -543,6 +554,7 @@ pub fn[T] KllItemsSketch::get_max_item(
 }
 
 ///|
+/// Returns the approximate normalized rank error bound (99% confidence) for this sketch.
 pub fn[T] KllItemsSketch::get_normalized_rank_error(
   self : KllItemsSketch[T],
   pmf : Bool,
@@ -551,6 +563,7 @@ pub fn[T] KllItemsSketch::get_normalized_rank_error(
 }
 
 ///|
+/// Returns the approximate lower bound on true normalized rank clamped to `[0.0, 1.0]`.
 pub fn[T] KllItemsSketch::get_rank_lower_bound(
   self : KllItemsSketch[T],
   rank : Double,
@@ -566,6 +579,7 @@ pub fn[T] KllItemsSketch::get_rank_lower_bound(
 }
 
 ///|
+/// Returns the approximate upper bound on true normalized rank clamped to `[0.0, 1.0]`.
 pub fn[T] KllItemsSketch::get_rank_upper_bound(
   self : KllItemsSketch[T],
   rank : Double,
@@ -581,6 +595,7 @@ pub fn[T] KllItemsSketch::get_rank_upper_bound(
 }
 
 ///|
+/// Returns the approximate lower bound on the quantile at normalized `rank`.
 pub fn[T : Compare] KllItemsSketch::get_quantile_lower_bound(
   self : KllItemsSketch[T],
   rank : Double,
@@ -590,6 +605,7 @@ pub fn[T : Compare] KllItemsSketch::get_quantile_lower_bound(
 }
 
 ///|
+/// Returns the approximate upper bound on the quantile at normalized `rank`.
 pub fn[T : Compare] KllItemsSketch::get_quantile_upper_bound(
   self : KllItemsSketch[T],
   rank : Double,

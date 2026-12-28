@@ -12,7 +12,7 @@ A pure MoonBit (`>= 1.0.0-rc3`) implementation of the **Apache DataSketches KLL 
   - `KllDoublesSketch` (`Double`, IEEE-754 64-bit)
   - `KllFloatsSketch` (`Float`, IEEE-754 32-bit)
   - `KllLongsSketch` (`Int64`, 64-bit signed integer)
-  - `KllItemsSketch[T : Compare]` (arbitrary comparable types such as `String` or custom structs, requiring only `Compare` with no `Default` constraint)
+  - `KllItemsSketch[T : Compare]` (arbitrary comparable types such as `String` or custom structs, requiring only `Compare` with no `Default` constraint, plus pluggable binary SerDe via `to_bytes_with` / `from_bytes_with` and built-in UTF-8 helpers `encode_string_utf8` / `decode_string_utf8`)
 - **Complete KLL streaming & merge semantics**:
   - Configurable `k` in `[8, 65535]` (default `k = 200`, `m = 8`), rejecting out-of-range parameters immediately.
   - Lazy hierarchical level compaction with unbiased odd/even halving and exact `min`/`max`/`n` invariants.
@@ -75,11 +75,13 @@ let restored = @kll_sketch.KllDoublesSketch::from_bytes(compact_bytes)
 let updatable_bytes = sketch.to_updatable_bytes()
 let restored_upd = @kll_sketch.KllDoublesSketch::from_bytes(updatable_bytes)
 
-// Generic KllItemsSketch for any Compare type
+// Generic KllItemsSketch for any Compare type (with pluggable binary SerDe)
 let names : @kll_sketch.KllItemsSketch[String] = @kll_sketch.KllItemsSketch::new(k=200)
 names.update("alpha")
 names.update("beta")
-let median = names.get_median()
+let name_bytes = names.to_bytes_with(@kll_sketch.encode_string_utf8)
+let names_rt = @kll_sketch.KllItemsSketch::from_bytes_with(name_bytes, @kll_sketch.decode_string_utf8)
+let median = names_rt.get_median()
 ```
 
 ## Build, Test, Benchmark, and Run Examples
@@ -157,7 +159,7 @@ Measured with `moon bench --release --target native` (`k = 200`, Windows x86_64)
 
 Bidirectional binary compatibility has been verified against `org.apache.datasketches:datasketches-java:9.1.0`:
 - **Java → MoonBit**: Empty, single-item, exact-mode, estimation-mode, merged different-`k` compact sketches (`serVer = 1/2`), direct updatable `MemorySegment` sketches (`serVer = 3`), plus historical C++ v1 fixtures (`testdata/*.sk`), verified in `kll_interop_test.mbt`.
-- **MoonBit → Java**: 19 MoonBit-serialized compact sketches across Doubles/Floats/Longs and multiple `k`/`n` configurations verified with `Kll*Sketch.heapify` in Java, matching metadata and `INCLUSIVE`/`EXCLUSIVE` query results identically.
+- **MoonBit → Java**: 19 MoonBit-serialized compact sketches (`serVer = 1/2`) and 12 MoonBit-serialized updatable sketches (`serVer = 3`) across Doubles/Floats/Longs and multiple `k`/`n` configurations verified with `Kll*Sketch.heapify` in Java, matching metadata and `INCLUSIVE`/`EXCLUSIVE` query results identically.
 
 ## License & Attribution
 
