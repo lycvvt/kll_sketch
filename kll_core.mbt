@@ -476,3 +476,136 @@ fn[T] search_lt_by(arr : Array[T], v : T, less_fn : (T, T) -> Bool) -> Int32 {
   }
   -1
 }
+
+///|
+/// Builds a sorted view `(quantiles, cumulative_weights)` from level-partitioned sketch storage.
+/// Assumes level 0 is already sorted.
+fn[T] build_sorted_view_by(
+  items : Array[T],
+  levels : Array[Int32],
+  num_levels : Int32,
+  min_item : T,
+  max_item : T,
+  less_fn : (T, T) -> Bool,
+  not_eq_fn : (T, T) -> Bool,
+) -> (Array[T], Array[Int64]) {
+  let offset = levels[0]
+  let num_items = levels[num_levels] - offset
+  let quantiles = Array::make(num_items, min_item)
+  let weights = Array::make(num_items, 0L)
+  let my_levels = Array::make(num_levels + 1, 0)
+  for i = 0; i < num_items; i = i + 1 {
+    quantiles[i] = items[offset + i]
+  }
+  let mut dst_level = 0
+  let mut weight = 1L
+  for src_level = 0; src_level < num_levels; src_level = src_level + 1 {
+    let from_idx = levels[src_level] - offset
+    let to_idx = levels[src_level + 1] - offset
+    if from_idx < to_idx {
+      for j = from_idx; j < to_idx; j = j + 1 {
+        weights[j] = weight
+      }
+      my_levels[dst_level] = from_idx
+      my_levels[dst_level + 1] = to_idx
+      dst_level = dst_level + 1
+    }
+    weight = weight << 1
+  }
+  blocky_tandem_merge_sort_by(quantiles, weights, my_levels, dst_level, less_fn)
+  let _ = convert_to_cumulative(weights)
+  include_min_max_by(quantiles, weights, max_item, min_item, not_eq_fn)
+}
+
+///|
+fn[T] sv_get_quantile(
+  quantiles : Array[T],
+  cum_weights : Array[Int64],
+  n : Int64,
+  rank : Double,
+  criteria : SearchCriteria,
+) -> T raise KllError {
+  check_normalized_rank(rank)
+  let natural_rank = get_natural_rank(rank, n, criteria)
+  let idx = match criteria {
+    Inclusive => search_cum_weights_ge(cum_weights, natural_rank)
+    Exclusive => search_cum_weights_gt(cum_weights, natural_rank)
+  }
+  if idx == -1 {
+    quantiles[quantiles.length() - 1]
+  } else {
+    quantiles[idx]
+  }
+}
+
+///|
+fn[T] sv_get_quantiles(
+  quantiles : Array[T],
+  cum_weights : Array[Int64],
+  n : Int64,
+  ranks : Array[Double],
+  criteria : SearchCriteria,
+) -> Array[T] raise KllError {
+  if ranks.length() == 0 {
+    return []
+  }
+  let out = Array::make(ranks.length(), quantiles[0])
+  for i = 0; i < ranks.length(); i = i + 1 {
+    out[i] = sv_get_quantile(quantiles, cum_weights, n, ranks[i], criteria)
+  }
+  out
+}
+
+///|
+fn[T] sv_get_rank_by(
+  quantiles : Array[T],
+  cum_weights : Array[Int64],
+  n : Int64,
+  value : T,
+  criteria : SearchCriteria,
+  less_fn : (T, T) -> Bool,
+) -> Double {
+  let idx = match criteria {
+    Inclusive => search_le_by(quantiles, value, less_fn)
+    Exclusive => search_lt_by(quantiles, value, less_fn)
+  }
+  if idx == -1 {
+    0.0
+  } else {
+    cum_weights[idx].to_double() / n.to_double()
+  }
+}
+
+///|
+fn[T] sv_get_cdf_by(
+  quantiles : Array[T],
+  cum_weights : Array[Int64],
+  n : Int64,
+  split_points : Array[T],
+  criteria : SearchCriteria,
+  less_fn : (T, T) -> Bool,
+) -> Array[Double] {
+  let m = split_points.length()
+  let buckets = Array::make(m + 1, 0.0)
+  for i = 0; i < m; i = i + 1 {
+    buckets[i] = sv_get_rank_by(
+      quantiles,
+      cum_weights,
+      n,
+      split_points[i],
+      criteria,
+      less_fn,
+    )
+  }
+  buckets[m] = 1.0
+  buckets
+}
+
+///|
+fn cdf_to_pmf(buckets : Array[Double]) -> Array[Double] {
+  let len = buckets.length()
+  for i = len - 1; i >= 1; i = i - 1 {
+    buckets[i] = buckets[i] - buckets[i - 1]
+  }
+  buckets
+}

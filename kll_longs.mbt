@@ -908,43 +908,17 @@ fn KllLongsSketch::ensure_sorted_view(
   if self.sv_valid {
     return
   }
-  let src_num_levels = self.get_num_levels()
   if !self.is_level_zero_sorted {
     sort_range_by(self.items, self.levels[0], self.levels[1], (a, b) => a < b)
     self.is_level_zero_sorted = true
   }
-  let num_items = self.get_num_retained()
-  let quantiles = Array::make(num_items, 0L)
-  let weights = Array::make(num_items, 0L)
-  let my_levels = Array::make(src_num_levels + 1, 0)
-  let offset = self.levels[0]
-  for i = 0; i < num_items; i = i + 1 {
-    quantiles[i] = self.items[offset + i]
-  }
-  let mut dst_level = 0
-  let mut weight = 1L
-  for src_level = 0; src_level < src_num_levels; src_level = src_level + 1 {
-    let from_idx = self.levels[src_level] - offset
-    let to_idx = self.levels[src_level + 1] - offset
-    if from_idx < to_idx {
-      for j = from_idx; j < to_idx; j = j + 1 {
-        weights[j] = weight
-      }
-      my_levels[dst_level] = from_idx
-      my_levels[dst_level + 1] = to_idx
-      dst_level = dst_level + 1
-    }
-    weight = weight << 1
-  }
-  blocky_tandem_merge_sort_by(quantiles, weights, my_levels, dst_level, (a, b) => {
-    a < b
-  })
-  let _ = convert_to_cumulative(weights)
-  let (adj_q, adj_w) = include_min_max_by(
-    quantiles,
-    weights,
-    self.max_item,
+  let (adj_q, adj_w) = build_sorted_view_by(
+    self.items,
+    self.levels,
+    self.get_num_levels(),
     self.min_item,
+    self.max_item,
+    (a, b) => a < b,
     (a, b) => a != b,
   )
   self.sv_quantiles = adj_q
@@ -981,21 +955,14 @@ pub fn KllLongsSketch::get_quantile(
   rank : Double,
   criteria~ : SearchCriteria = Inclusive,
 ) -> Int64 raise KllError {
-  if self.is_empty() {
-    raise KllError::EmptySketch("Sketch is empty")
-  }
-  check_normalized_rank(rank)
   self.ensure_sorted_view()
-  let natural_rank = get_natural_rank(rank, self.n, criteria)
-  let idx = match criteria {
-    Inclusive => search_cum_weights_ge(self.sv_cum_weights, natural_rank)
-    Exclusive => search_cum_weights_gt(self.sv_cum_weights, natural_rank)
-  }
-  if idx == -1 {
-    self.sv_quantiles[self.sv_quantiles.length() - 1]
-  } else {
-    self.sv_quantiles[idx]
-  }
+  sv_get_quantile(
+    self.sv_quantiles,
+    self.sv_cum_weights,
+    self.n,
+    rank,
+    criteria,
+  )
 }
 
 ///|
@@ -1005,25 +972,14 @@ pub fn KllLongsSketch::get_quantiles(
   ranks : Array[Double],
   criteria~ : SearchCriteria = Inclusive,
 ) -> Array[Int64] raise KllError {
-  if self.is_empty() {
-    raise KllError::EmptySketch("Sketch is empty")
-  }
   self.ensure_sorted_view()
-  let out = Array::make(ranks.length(), 0L)
-  for i = 0; i < ranks.length(); i = i + 1 {
-    check_normalized_rank(ranks[i])
-    let natural_rank = get_natural_rank(ranks[i], self.n, criteria)
-    let idx = match criteria {
-      Inclusive => search_cum_weights_ge(self.sv_cum_weights, natural_rank)
-      Exclusive => search_cum_weights_gt(self.sv_cum_weights, natural_rank)
-    }
-    out[i] = if idx == -1 {
-      self.sv_quantiles[self.sv_quantiles.length() - 1]
-    } else {
-      self.sv_quantiles[idx]
-    }
-  }
-  out
+  sv_get_quantiles(
+    self.sv_quantiles,
+    self.sv_cum_weights,
+    self.n,
+    ranks,
+    criteria,
+  )
 }
 
 ///|
@@ -1033,19 +989,15 @@ pub fn KllLongsSketch::get_rank(
   value : Int64,
   criteria~ : SearchCriteria = Inclusive,
 ) -> Double raise KllError {
-  if self.is_empty() {
-    raise KllError::EmptySketch("Sketch is empty")
-  }
   self.ensure_sorted_view()
-  let idx = match criteria {
-    Inclusive => search_longs_le(self.sv_quantiles, value)
-    Exclusive => search_longs_lt(self.sv_quantiles, value)
-  }
-  if idx == -1 {
-    0.0
-  } else {
-    self.sv_cum_weights[idx].to_double() / self.n.to_double()
-  }
+  sv_get_rank_by(
+    self.sv_quantiles,
+    self.sv_cum_weights,
+    self.n,
+    value,
+    criteria,
+    (a, b) => a < b,
+  )
 }
 
 ///|
@@ -1055,21 +1007,17 @@ pub fn KllLongsSketch::get_ranks(
   values : Array[Int64],
   criteria~ : SearchCriteria = Inclusive,
 ) -> Array[Double] raise KllError {
-  if self.is_empty() {
-    raise KllError::EmptySketch("Sketch is empty")
-  }
   self.ensure_sorted_view()
   let out = Array::make(values.length(), 0.0)
   for i = 0; i < values.length(); i = i + 1 {
-    let idx = match criteria {
-      Inclusive => search_longs_le(self.sv_quantiles, values[i])
-      Exclusive => search_longs_lt(self.sv_quantiles, values[i])
-    }
-    out[i] = if idx == -1 {
-      0.0
-    } else {
-      self.sv_cum_weights[idx].to_double() / self.n.to_double()
-    }
+    out[i] = sv_get_rank_by(
+      self.sv_quantiles,
+      self.sv_cum_weights,
+      self.n,
+      values[i],
+      criteria,
+      (a, b) => a < b,
+    )
   }
   out
 }
@@ -1098,21 +1046,14 @@ pub fn KllLongsSketch::get_cdf(
   }
   check_longs_split_points(split_points)
   self.ensure_sorted_view()
-  let m = split_points.length()
-  let buckets = Array::make(m + 1, 0.0)
-  for i = 0; i < m; i = i + 1 {
-    let idx = match criteria {
-      Inclusive => search_longs_le(self.sv_quantiles, split_points[i])
-      Exclusive => search_longs_lt(self.sv_quantiles, split_points[i])
-    }
-    buckets[i] = if idx == -1 {
-      0.0
-    } else {
-      self.sv_cum_weights[idx].to_double() / self.n.to_double()
-    }
-  }
-  buckets[m] = 1.0
-  buckets
+  sv_get_cdf_by(
+    self.sv_quantiles,
+    self.sv_cum_weights,
+    self.n,
+    split_points,
+    criteria,
+    (a, b) => a < b,
+  )
 }
 
 ///|
@@ -1122,12 +1063,7 @@ pub fn KllLongsSketch::get_pmf(
   split_points : Array[Int64],
   criteria~ : SearchCriteria = Inclusive,
 ) -> Array[Double] raise KllError {
-  let buckets = self.get_cdf(split_points, criteria~)
-  let len = buckets.length()
-  for i = len - 1; i >= 1; i = i - 1 {
-    buckets[i] = buckets[i] - buckets[i - 1]
-  }
-  buckets
+  cdf_to_pmf(self.get_cdf(split_points, criteria~))
 }
 
 ///|

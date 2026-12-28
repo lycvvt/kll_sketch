@@ -610,48 +610,26 @@ fn[T : Compare] KllItemsSketch::ensure_sorted_view(
   }
   let min_v = self.get_min_item()
   let max_v = self.get_max_item()
-  let src_num_levels = self.get_num_levels()
   if !self.is_level_zero_sorted {
     sort_range_by(self.items, self.levels[0], self.levels[1], (a, b) => a < b)
     self.is_level_zero_sorted = true
   }
-  let num_items = self.get_num_retained()
-  let quantiles = Array::make(num_items, min_v)
-  let weights = Array::make(num_items, 0L)
-  let my_levels = Array::make(src_num_levels + 1, 0)
-  let offset = self.levels[0]
-  for i = 0; i < num_items; i = i + 1 {
-    quantiles[i] = self.items[offset + i]
-  }
-  let mut dst_level = 0
-  let mut weight = 1L
-  for src_level = 0; src_level < src_num_levels; src_level = src_level + 1 {
-    let from_idx = self.levels[src_level] - offset
-    let to_idx = self.levels[src_level + 1] - offset
-    if from_idx < to_idx {
-      for j = from_idx; j < to_idx; j = j + 1 {
-        weights[j] = weight
-      }
-      my_levels[dst_level] = from_idx
-      my_levels[dst_level + 1] = to_idx
-      dst_level = dst_level + 1
-    }
-    weight = weight << 1
-  }
-  blocky_tandem_merge_sort_by(quantiles, weights, my_levels, dst_level, (a, b) => {
-    a < b
-  })
-  let _ = convert_to_cumulative(weights)
-  let (adj_q, adj_w) = include_min_max_by(quantiles, weights, max_v, min_v, (
-    a,
-    b,
-  ) => a.compare(b) != 0)
+  let (adj_q, adj_w) = build_sorted_view_by(
+    self.items,
+    self.levels,
+    self.get_num_levels(),
+    min_v,
+    max_v,
+    (a, b) => a < b,
+    (a, b) => a.compare(b) != 0,
+  )
   self.sv_quantiles = adj_q
   self.sv_cum_weights = adj_w
   self.sv_valid = true
 }
 
 ///|
+/// Returns the approximate median (50th percentile).
 pub fn[T : Compare] KllItemsSketch::get_median(
   self : KllItemsSketch[T],
   criteria~ : SearchCriteria = Inclusive,
@@ -660,6 +638,7 @@ pub fn[T : Compare] KllItemsSketch::get_median(
 }
 
 ///|
+/// Returns the approximate quantile for `percentile` in `[0.0, 100.0]` (e.g. `99.0` for p99).
 pub fn[T : Compare] KllItemsSketch::get_percentile(
   self : KllItemsSketch[T],
   percentile : Double,
@@ -672,100 +651,75 @@ pub fn[T : Compare] KllItemsSketch::get_percentile(
 }
 
 ///|
+/// Returns the approximate quantile for normalized `rank` in `[0.0, 1.0]`.
 pub fn[T : Compare] KllItemsSketch::get_quantile(
   self : KllItemsSketch[T],
   rank : Double,
   criteria~ : SearchCriteria = Inclusive,
 ) -> T raise KllError {
-  if self.is_empty() {
-    raise KllError::EmptySketch("Sketch is empty")
-  }
-  check_normalized_rank(rank)
   self.ensure_sorted_view()
-  let natural_rank = get_natural_rank(rank, self.n, criteria)
-  let idx = match criteria {
-    Inclusive => search_cum_weights_ge(self.sv_cum_weights, natural_rank)
-    Exclusive => search_cum_weights_gt(self.sv_cum_weights, natural_rank)
-  }
-  if idx == -1 {
-    self.sv_quantiles[self.sv_quantiles.length() - 1]
-  } else {
-    self.sv_quantiles[idx]
-  }
+  sv_get_quantile(
+    self.sv_quantiles,
+    self.sv_cum_weights,
+    self.n,
+    rank,
+    criteria,
+  )
 }
 
 ///|
+/// Returns approximate quantiles for an array of normalized ranks in `[0.0, 1.0]`.
 pub fn[T : Compare] KllItemsSketch::get_quantiles(
   self : KllItemsSketch[T],
   ranks : Array[Double],
   criteria~ : SearchCriteria = Inclusive,
 ) -> Array[T] raise KllError {
-  if self.is_empty() {
-    raise KllError::EmptySketch("Sketch is empty")
-  }
   self.ensure_sorted_view()
-  if ranks.length() == 0 {
-    return []
-  }
-  let out = Array::make(ranks.length(), self.sv_quantiles[0])
-  for i = 0; i < ranks.length(); i = i + 1 {
-    check_normalized_rank(ranks[i])
-    let natural_rank = get_natural_rank(ranks[i], self.n, criteria)
-    let idx = match criteria {
-      Inclusive => search_cum_weights_ge(self.sv_cum_weights, natural_rank)
-      Exclusive => search_cum_weights_gt(self.sv_cum_weights, natural_rank)
-    }
-    out[i] = if idx == -1 {
-      self.sv_quantiles[self.sv_quantiles.length() - 1]
-    } else {
-      self.sv_quantiles[idx]
-    }
-  }
-  out
+  sv_get_quantiles(
+    self.sv_quantiles,
+    self.sv_cum_weights,
+    self.n,
+    ranks,
+    criteria,
+  )
 }
 
 ///|
+/// Returns the approximate normalized rank of `value` in `[0.0, 1.0]`.
 pub fn[T : Compare] KllItemsSketch::get_rank(
   self : KllItemsSketch[T],
   value : T,
   criteria~ : SearchCriteria = Inclusive,
 ) -> Double raise KllError {
-  if self.is_empty() {
-    raise KllError::EmptySketch("Sketch is empty")
-  }
   self.ensure_sorted_view()
-  let idx = match criteria {
-    Inclusive => search_le_by(self.sv_quantiles, value, (a, b) => a < b)
-    Exclusive => search_lt_by(self.sv_quantiles, value, (a, b) => a < b)
-  }
-  if idx == -1 {
-    0.0
-  } else {
-    self.sv_cum_weights[idx].to_double() / self.n.to_double()
-  }
+  sv_get_rank_by(
+    self.sv_quantiles,
+    self.sv_cum_weights,
+    self.n,
+    value,
+    criteria,
+    (a, b) => a < b,
+  )
 }
 
 ///|
+/// Returns approximate normalized ranks for an array of values.
 pub fn[T : Compare] KllItemsSketch::get_ranks(
   self : KllItemsSketch[T],
   values : Array[T],
   criteria~ : SearchCriteria = Inclusive,
 ) -> Array[Double] raise KllError {
-  if self.is_empty() {
-    raise KllError::EmptySketch("Sketch is empty")
-  }
   self.ensure_sorted_view()
   let out = Array::make(values.length(), 0.0)
   for i = 0; i < values.length(); i = i + 1 {
-    let idx = match criteria {
-      Inclusive => search_le_by(self.sv_quantiles, values[i], (a, b) => a < b)
-      Exclusive => search_lt_by(self.sv_quantiles, values[i], (a, b) => a < b)
-    }
-    out[i] = if idx == -1 {
-      0.0
-    } else {
-      self.sv_cum_weights[idx].to_double() / self.n.to_double()
-    }
+    out[i] = sv_get_rank_by(
+      self.sv_quantiles,
+      self.sv_cum_weights,
+      self.n,
+      values[i],
+      criteria,
+      (a, b) => a < b,
+    )
   }
   out
 }
@@ -785,6 +739,7 @@ fn[T : Compare] check_items_split_points(
 }
 
 ///|
+/// Returns an approximation to the Cumulative Distribution Function (CDF) at `split_points`.
 pub fn[T : Compare] KllItemsSketch::get_cdf(
   self : KllItemsSketch[T],
   split_points : Array[T],
@@ -795,37 +750,24 @@ pub fn[T : Compare] KllItemsSketch::get_cdf(
   }
   check_items_split_points(split_points)
   self.ensure_sorted_view()
-  let m = split_points.length()
-  let buckets = Array::make(m + 1, 0.0)
-  for i = 0; i < m; i = i + 1 {
-    let idx = match criteria {
-      Inclusive =>
-        search_le_by(self.sv_quantiles, split_points[i], (a, b) => a < b)
-      Exclusive =>
-        search_lt_by(self.sv_quantiles, split_points[i], (a, b) => a < b)
-    }
-    buckets[i] = if idx == -1 {
-      0.0
-    } else {
-      self.sv_cum_weights[idx].to_double() / self.n.to_double()
-    }
-  }
-  buckets[m] = 1.0
-  buckets
+  sv_get_cdf_by(
+    self.sv_quantiles,
+    self.sv_cum_weights,
+    self.n,
+    split_points,
+    criteria,
+    (a, b) => a < b,
+  )
 }
 
 ///|
+/// Returns an approximation to the Probability Mass Function (PMF) over intervals defined by `split_points`.
 pub fn[T : Compare] KllItemsSketch::get_pmf(
   self : KllItemsSketch[T],
   split_points : Array[T],
   criteria~ : SearchCriteria = Inclusive,
 ) -> Array[Double] raise KllError {
-  let buckets = self.get_cdf(split_points, criteria~)
-  let len = buckets.length()
-  for i = len - 1; i >= 1; i = i - 1 {
-    buckets[i] = buckets[i] - buckets[i - 1]
-  }
-  buckets
+  cdf_to_pmf(self.get_cdf(split_points, criteria~))
 }
 
 ///|
